@@ -96,7 +96,7 @@ assert.equal(icon.readUInt32BE(20), 1024);
 assert.equal(icon[25], 2, 'Icon must use opaque RGB');
 const testCount = walk('HourTests').filter(f => f.endsWith('.swift')).reduce((count,file) => count + [...read(file).matchAll(/func test\w+\(/g)].length, 0);
 const uiTestCount = [...read('HourUITests/HourUITests.swift').matchAll(/func test\w+\(/g)].length;
-assert(testCount >= 22); assert.equal(uiTestCount, 3);
+assert(testCount >= 22); assert.equal(uiTestCount, 6);
 assert(read('Package.swift').includes('sources: ["Models", "Storage"]'));
 assert.equal(swiftFiles.filter(file => read(file).includes('@main')).length, 1);
 const resources = app.buildPhases.map(id => objects[id]).filter(o => o.isa === 'PBXResourcesBuildPhase')

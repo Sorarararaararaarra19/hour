@@ -35,6 +35,139 @@ final class HourUITests: XCTestCase {
                       "The whole event row must be above the fixed Add button before tapping")
     }
 
+    private func assertDatePicker(_ picker: XCUIElement, day: Date, hour: Int) {
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        let elements = [picker] + picker.descendants(matching: .any).allElementsBoundByIndex
+        let text = elements.flatMap { [$0.label, $0.value as? String ?? ""] }.joined(separator: " | ")
+        // Compact DatePicker accessibility follows the OS/app locale. Accept
+        // complete localized dates, while checking the actual expected day.
+        var dateLabels: [String] = []
+        for locale in ["ja_JP", "en_US", "en_GB"] {
+            let formatter = DateFormatter()
+            formatter.calendar = Calendar(identifier: .gregorian)
+            formatter.locale = Locale(identifier: locale)
+            for style in [DateFormatter.Style.short, .medium, .long, .full] {
+                formatter.dateStyle = style
+                dateLabels.append(formatter.string(from: day))
+            }
+        }
+        XCTAssertTrue(dateLabels.contains(where: { text.contains($0) }), "Expected tomorrow's date: \(text)")
+        XCTAssertTrue(text.contains("\(hour):00") || text.contains("\(hour % 12):00 PM"),
+                      "Expected \(hour):00 in the detail picker: \(text)")
+    }
+
+    private func openMemory(_ note: String, in app: XCUIApplication) {
+        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", note)).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 10))
+        record.tap()
+        XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["memoryNote"].label, note)
+    }
+
+    private func relaunchMemory(_ note: String, in app: XCUIApplication) {
+        app.terminate()
+        app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
+        app.launch()
+        app.tabBars.buttons["memory"].tap()
+        openMemory(note, in: app)
+    }
+
+    private func selectFixturePhoto(_ index: Int, in app: XCUIApplication) {
+        let choose = app.buttons["写真を選ぶ"].exists ? app.buttons["写真を選ぶ"] : app.buttons["写真を選び直す"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 10))
+        choose.tap()
+        let cells = app.collectionViews.cells
+        XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        // CI imports exactly two artificial PNGs into its fresh simulator.
+        // Fail instead of selecting arbitrary pre-existing library photos.
+        XCTAssertEqual(cells.count, 2, "Use the CI fixture library with exactly two artificial photos")
+        cells.element(boundBy: index).tap()
+        XCTAssertTrue(app.images["選択した写真"].waitForExistence(timeout: 15), app.debugDescription)
+    }
+
+    private func photoAspect(in app: XCUIApplication, attachment name: String) -> CGFloat {
+        let photo = app.images["思い出の写真"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        let attachment = XCTAttachment(screenshot: photo.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        return photo.frame.width / photo.frame.height
+    }
+
+    func testQuickInputTransfersToDetailsAndSaves() {
+        let app = launch()
+        let tomorrow = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: Date())!
+        app.buttons["addEvent"].tap()
+        let input = app.textFields["quickInput"].exists ? app.textFields["quickInput"] : app.textViews["quickInput"]
+        input.tap(); input.typeText("明日11–13時 ランチ")
+        app.buttons["詳細入力で調整"].tap()
+        XCTAssertEqual(app.textFields["eventTitle"].value as? String, "ランチ")
+        assertDatePicker(app.datePickers["開始"], day: tomorrow, hour: 11)
+        assertDatePicker(app.datePickers["終了"], day: tomorrow, hour: 13)
+        append(" 詳細確認", to: app.textFields["eventTitle"], expected: "ランチ 詳細確認")
+        app.buttons["saveEvent"].tap()
+        let event = app.buttons.containing(.staticText, identifier: "ランチ 詳細確認").firstMatch
+        revealEvent(event, in: app)
+        event.staticTexts["ランチ 詳細確認"].tap()
+        XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["eventTitle"].value as? String, "ランチ 詳細確認")
+        assertDatePicker(app.datePickers["開始"], day: tomorrow, hour: 11)
+        assertDatePicker(app.datePickers["終了"], day: tomorrow, hour: 13)
+    }
+
+    func testPhotoAndMemoCreationReplacementAndRelaunch() {
+        executionTimeAllowance = 240
+        let app = launch()
+        app.tabBars.buttons["memory"].tap(); app.buttons["addMemory"].tap()
+        // Enter the short note before adding the large image, so that the
+        // editor is visible without relying on a keyboard-dismiss button.
+        let note = "架空の写真テスト"
+        app.textViews["memoryNoteInput"].tap()
+        app.textViews["memoryNoteInput"].typeText(note)
+        app.swipeDown()
+        selectFixturePhoto(0, in: app)
+        app.swipeUp(); app.buttons["saveMemory"].tap()
+        openMemory(note, in: app)
+        let originalAspect = photoAspect(in: app, attachment: "created-photo")
+        relaunchMemory(note, in: app)
+        XCTAssertEqual(photoAspect(in: app, attachment: "created-photo-after-relaunch"), originalAspect, accuracy: 0.02)
+
+        app.buttons["editMemory"].tap()
+        selectFixturePhoto(1, in: app)
+        app.swipeUp()
+        let expectedNote = note + " 入替済み"
+        append(" 入替済み", to: app.textViews["memoryNoteInput"], expected: expectedNote, isTextView: true)
+        app.swipeUp(); app.buttons["saveMemory"].tap()
+        XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["memoryNote"].label, expectedNote)
+        let replacedAspect = photoAspect(in: app, attachment: "replaced-photo")
+        // The fixtures have distinct aspect ratios (garden 4:3, icon 1:1).
+        // Merely displaying the original image must not satisfy replacement.
+        XCTAssertGreaterThan(abs(replacedAspect - originalAspect), 0.2)
+        relaunchMemory(expectedNote, in: app)
+        XCTAssertEqual(photoAspect(in: app, attachment: "replaced-photo-after-relaunch"), replacedAspect, accuracy: 0.02)
+    }
+
+    func testPhotoRemovalKeepsMemoAfterRelaunch() {
+        let app = launch()
+        app.tabBars.buttons["memory"].tap()
+        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 10)); record.tap()
+        let note = app.staticTexts["memoryNote"].label
+        XCTAssertTrue(app.images["思い出の写真"].waitForExistence(timeout: 10))
+        app.buttons["editMemory"].tap()
+        app.buttons["写真を外す"].tap()
+        XCTAssertTrue(app.buttons["写真を選ぶ"].exists)
+        app.swipeUp(); app.buttons["saveMemory"].tap()
+        XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["memoryNote"].label, note)
+        XCTAssertFalse(app.images["思い出の写真"].exists)
+        relaunchMemory(note, in: app)
+        XCTAssertFalse(app.images["思い出の写真"].exists)
+        XCTAssertFalse(app.staticTexts["写真を読み込めません"].exists)
+    }
+
     func testTabsSampleDiaryAndPlannedSettings() {
         let app = launch()
         XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))

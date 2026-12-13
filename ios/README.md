@@ -27,7 +27,7 @@ Application Support/hour/library-v1.jsonに予定・日記の情報、photos/に
 参照元はmainのcommit 538fb7360958e036e5c2ca6e5456aedf5dc37d1e。
 Web版は直下のindex.html / app.js / style.cssで、hosting.jsonはdistを配信先に指定していますが、参照時点のGitHubにdist/自体はありません。
 
-mainからローカル作業ブランチ codex/hour-ios-local-memory を作成。追加はios/内だけです。既存Web版・hosting.jsonを保持し、dist/の作成・削除・変更も行っていません。この版はまだpush・PR作成・マージ・公開していません。
+mainから作業ブランチ codex/hour-ios-local-memory を作成。iOSの追加はios/内、クラウドMacの検証用ワークフローは.github/workflows/ios-check.ymlです。既存Web版・hosting.jsonを保持し、dist/の作成・削除・変更も行っていません。[ドラフトPR #1](https://github.com/Sorarararaararaarra19/hour/pull/1)でレビュー中です。mainへのマージ・公開はしていません。
 
 ## Windowsで実行した確認
 
@@ -39,8 +39,8 @@ git diff --exit-code main -- app.js index.html style.css hosting.json
 
 - OpenStep形式のproject.pbxprojを解析し、81オブジェクトの参照、18個のアプリSwiftソース、単体/UIテストの所属、Debug/Release設定、共有スキームを検査：合格。
 - スキーム・workspaceのXML、アセットのJSON、アプリアイコン、サンプル画像のリソース登録、設定の6項目、Swiftの文字列/括弧の簡易検査：合格。
-- 既存Webファイルの差分なし、変更がios/内に限定されていることを確認。
-- Swift/XcodeはこのWindows環境にありません。以下のSwiftテスト・コンパイル・実機動作は未実施です。静的検査はSwiftの型検査やビルド成功の代わりにはなりません。
+- 既存Webファイルの差分なしを確認。
+- Swift/XcodeはWindows環境にありません。静的検査はSwiftの型検査やビルド成功の代わりにはなりません。ビルド・シミュレーター・テストの実行結果は、PRと[GitHub Actions](https://github.com/Sorarararaararaarra19/hour/actions)に記録します。
 
 ## macOSでの確認手順
 
@@ -58,13 +58,18 @@ xcodebuild -project ios/Hour.xcodeproj -scheme Hour -configuration Debug -sdk ip
 
 # 使用可能なシミュレータを確認
 xcodebuild -project ios/Hour.xcodeproj -scheme Hour -showdestinations
-# 実際のIDを代入して、単体22件＋UI3件を実行
+# 写真のUIテスト用に、検証専用の写真が空のシミュレーターへ架空画像2枚を追加
+# 既存の個人用写真があるシミュレーターは初期化せず、別の検証用機種を使用
+xcrun simctl addmedia <SIMULATOR-UUID> ios/Hour/Resources/sample-garden.png ios/Hour/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+# 実際のIDを代入して、単体22件＋UI6件を実行
 xcodebuild -project ios/Hour.xcodeproj -scheme Hour -destination 'platform=iOS Simulator,id=<SIMULATOR-UUID>' CODE_SIGNING_ALLOWED=NO test
 ```
 
 単体テストは自然文入力、全角数字・時刻エラー、年越し・閏日・夏時間、4/5/6週の月、予定の追加/編集とID維持、保存/再読み込み、写真の保持/入れ替え/削除、保存失敗・破損・未知バージョン・欠損写真・不正なファイル名を対象にします。
 
-UIテストは3タブ・日記詳細・設定、予定のかんたん入力→編集→再起動、メモの登録→編集→再起動を対象にします。DebugビルドのUIテストだけが専用のui-test-fixtureサブディレクトリを使用し、通常のデータはリセットしません。実際の写真ライブラリから選ぶ操作は手動確認に残しています。
+UIテスト6件は、3タブ・日記詳細・設定、予定のかんたん入力→編集→再起動、かんたん入力→詳細入力への予定名・日付・開始/終了時刻の引き継ぎと保存、メモの登録→編集→再起動、写真ピッカーでの写真/メモ登録→再起動→写真の入れ替え/メモ編集→再起動、写真取り外し→メモを残して再起動を対象にします。写真の登録・入れ替えは縦横比の異なる架空画像2枚を使い、日記に表示した画像の縦横比と再起動後の一致も検査します。各段階の写真スクリーンショットをテスト結果に添付します。
+
+DebugビルドのUIテストだけが専用のui-test-fixtureサブディレクトリを使用し、通常のデータはリセットしません。写真のUIテストは写真ライブラリが架空画像2枚だけであることを検査し、別の写真を無作為に選択しません。GitHub Actionsは一時的な検証用シミュレーターに2枚をインポートします。テストを同じシミュレーターで繰り返す場合は、画像を重複インポートしないでください。最新コミットの実行成否・実測件数はPRとActionsの結果を参照してください。
 
 ## iPhoneでの確認手順と残項目
 
@@ -76,7 +81,7 @@ UIテストは3タブ・日記詳細・設定、予定のかんたん入力→�
 6. アプリを強制終了して再起動し、予定の変更・メモ・写真が残ることを確認。
 7. 小型iPhone、大きな文字、VoiceOver、キーボード表示時の操作、写真選択のキャンセル/読み込み失敗を確認。
 
-Windowsからこのソースだけを直接iPhoneにインストールすることはできません。Apple Developer Program加入済みでも、ビルド・署名にはMacのXcodeまたはmacOSビルド環境が必要です。本作業ではその環境に接続していません。
+Windowsからこのソースだけを直接iPhoneにインストールすることはできません。Apple Developer Program加入済みでも、ビルド・署名にはMacのXcodeまたはmacOSビルド環境が必要です。GitHub Actionsの検証は署名なしのシミュレーター用で、実機へのインストールや配信は行いません。
 
 参考: [Apple PhotosPicker](https://developer.apple.com/documentation/photokit/bringing-photos-picker-to-your-swiftui-app)、[Apple Application Support](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)。
 

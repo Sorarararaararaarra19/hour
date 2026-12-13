@@ -121,7 +121,16 @@ jobs:
           grep -F "$bundle_id" artifacts/simulator-processes.log
           xcrun simctl io "$SIMULATOR_UDID" screenshot artifacts/hour-launch.png
 
-      - name: Run existing iOS unit and UI tests on the same iPhone
+      - name: Import two artificial photo-picker fixtures
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          xcrun simctl addmedia "$SIMULATOR_UDID" \
+            ios/Hour/Resources/sample-garden.png \
+            ios/Hour/Assets.xcassets/AppIcon.appiconset/AppIcon.png \
+            2>&1 | tee artifacts/photo-fixture-import.log
+
+      - name: Run iOS unit and UI tests on the same iPhone
         id: tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 20
@@ -137,7 +146,7 @@ jobs:
             -maximum-concurrent-test-simulator-destinations 1 \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 120 \
-            -maximum-test-execution-time-allowance 180 \
+            -maximum-test-execution-time-allowance 300 \
             CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/xcode-test.log
 
       - name: Extract actual test results and write summary
