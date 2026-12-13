@@ -123,6 +123,7 @@ jobs:
 
       - name: Import two artificial photo-picker fixtures
         id: photos
+        timeout-minutes: 4
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           set -euo pipefail
