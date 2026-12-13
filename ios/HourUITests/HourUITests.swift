@@ -76,17 +76,16 @@ final class HourUITests: XCTestCase {
         let choose = app.buttons["写真を選ぶ"].exists ? app.buttons["写真を選ぶ"] : app.buttons["写真を選び直す"]
         XCTAssertTrue(choose.waitForExistence(timeout: 10))
         choose.tap()
-        // SwiftUI's editor Form also exposes collection-view cells underneath
-        // the remote picker, including while it is still loading. Query the
-        // actual photo thumbnails, not all cells in the application.
+        // The simulator includes stock photos. CI adds dated copies of our
+        // two artificial images; select their dates, never arbitrary indices.
+        let englishDate = index == 0 ? "January 02, 2001" : "January 03, 2001"
+        let japaneseDate = index == 0 ? "2001年1月2日" : "2001年1月3日"
         let photos = app.images.matching(NSPredicate(
-            format: "identifier == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
-            "PXGGridLayout-Info", "Photo,", "写真、", "写真,"))
+            format: "identifier == %@ AND (label CONTAINS %@ OR label CONTAINS %@)",
+            "PXGGridLayout-Info", englishDate, japaneseDate))
         XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 60), app.debugDescription)
-        // CI imports exactly two artificial PNGs into its fresh simulator.
-        // Fail instead of selecting arbitrary pre-existing library photos.
-        XCTAssertEqual(photos.count, 2, "Use the CI fixture library with exactly two artificial photos. \(app.debugDescription)")
-        photos.element(boundBy: index).tap()
+        XCTAssertEqual(photos.count, 1, "Import each dated artificial fixture once. \(app.debugDescription)")
+        photos.firstMatch.tap()
         XCTAssertTrue(app.images["選択した写真"].waitForExistence(timeout: 15), app.debugDescription)
     }
 

@@ -58,9 +58,10 @@ xcodebuild -project ios/Hour.xcodeproj -scheme Hour -configuration Debug -sdk ip
 
 # 使用可能なシミュレータを確認
 xcodebuild -project ios/Hour.xcodeproj -scheme Hour -showdestinations
-# 写真のUIテスト用に、検証専用の写真が空のシミュレーターへ架空画像2枚を追加
-# 既存の個人用写真があるシミュレーターは初期化せず、別の検証用機種を使用
-xcrun simctl addmedia <SIMULATOR-UUID> ios/Hour/Resources/sample-garden.png ios/Hour/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+# 写真のUIテスト用の架空画像2枚に、識別できる固定の撮影日時を設定
+# 元のPNG、シミュレーター標準の写真や既存の個人用写真は変更しない
+swift ios/Scripts/prepare-photo-fixtures.swift /tmp/hour-picker-fixtures
+xcrun simctl addmedia <SIMULATOR-UUID> /tmp/hour-picker-fixtures/garden.jpg /tmp/hour-picker-fixtures/icon.jpg
 # 実際のIDを代入して、単体22件＋UI6件を実行
 xcodebuild -project ios/Hour.xcodeproj -scheme Hour -destination 'platform=iOS Simulator,id=<SIMULATOR-UUID>' CODE_SIGNING_ALLOWED=NO test
 ```
@@ -69,7 +70,7 @@ xcodebuild -project ios/Hour.xcodeproj -scheme Hour -destination 'platform=iOS S
 
 UIテスト6件は、3タブ・日記詳細・設定、予定のかんたん入力→編集→再起動、かんたん入力→詳細入力への予定名・日付・開始/終了時刻の引き継ぎと保存、メモの登録→編集→再起動、写真ピッカーでの写真/メモ登録→再起動→写真の入れ替え/メモ編集→再起動、写真取り外し→メモを残して再起動を対象にします。写真の登録・入れ替えは縦横比の異なる架空画像2枚を使い、日記に表示した画像の縦横比と再起動後の一致も検査します。各段階の写真スクリーンショットをテスト結果に添付します。
 
-DebugビルドのUIテストだけが専用のui-test-fixtureサブディレクトリを使用し、通常のデータはリセットしません。写真のUIテストは写真ライブラリが架空画像2枚だけであることを検査し、別の写真を無作為に選択しません。GitHub Actionsは一時的な検証用シミュレーターに2枚をインポートします。テストを同じシミュレーターで繰り返す場合は、画像を重複インポートしないでください。最新コミットの実行成否・実測件数はPRとActionsの結果を参照してください。
+DebugビルドのUIテストだけが専用のui-test-fixtureサブディレクトリを使用し、通常のデータはリセットしません。写真のUIテストは架空画像の撮影日時（公園：2001年1月2日、アイコン：2001年1月3日）でサムネイルを識別し、それぞれ1枚だけ存在することを確認します。標準の写真は残し、別の写真を無作為に選択しません。GitHub Actionsは一時的な検証用シミュレーターに撮影日時を設定したコピー2枚をインポートします。テストを同じシミュレーターで繰り返す場合は、画像を重複インポートしないでください。最新コミットの実行成否・実測件数はPRとActionsの結果を参照してください。
 
 ## iPhoneでの確認手順と残項目
 
