@@ -1,0 +1,69 @@
+name: hour iPhone device build preparation
+
+on:
+  push:
+    branches: [codex/hour-ios-local-memory]
+    paths:
+      - '.github/workflows/ios-device-build.yml'
+      - 'ci/ios-device/**'
+      - 'ios/Hour/**'
+      - 'ios/Hour.xcodeproj/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hour-device-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unsigned-device-archive:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test the provisioning-profile validation
+        run: python3 -m unittest discover -s ci/ios-device -p 'test_*.py' -v
+      - name: Archive for physical iPhone with installed Xcode 26 or later
+        env:
+          HOUR_BUNDLE_ID: ${{ vars.HOUR_BUNDLE_ID }}
+        run: python3 ci/ios-device/build.py --mode unsigned
+      - name: Preserve the environment and build evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: hour-device-preflight
+          path: artifacts/device-unsigned/
+          retention-days: 3
+          if-no-files-found: warn
+
+  signed-device-archive:
+    needs: unsigned-device-archive
+    # Explicit opt-in, only a trusted branch push/manual run. No PR event,
+    # no account login, no provisioning updates and no upload command.
+    if: ${{ vars.HOUR_DEVICE_SIGNING_ENABLED == 'true' && github.repository == 'Sorarararaararaarra19/hour' && github.ref == 'refs/heads/codex/hour-ios-local-memory' }}
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Create and verify a signed archive and IPA without uploading
+        env:
+          HOUR_TEAM_ID: ${{ vars.HOUR_TEAM_ID }}
+          HOUR_BUNDLE_ID: ${{ vars.HOUR_BUNDLE_ID }}
+          HOUR_CERTIFICATE_P12_BASE64: ${{ secrets.HOUR_CERTIFICATE_P12_BASE64 }}
+          HOUR_P12_PASSWORD: ${{ secrets.HOUR_P12_PASSWORD }}
+          HOUR_APPSTORE_PROFILE_BASE64: ${{ secrets.HOUR_APPSTORE_PROFILE_BASE64 }}
+        run: python3 ci/ios-device/build.py --mode signed
+      - name: Preserve only the build evidence, not signing files or IPA
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: hour-device-signing-evidence
+          path: artifacts/device-signed/
+          retention-days: 3
+          if-no-files-found: warn
