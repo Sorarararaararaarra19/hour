@@ -76,12 +76,17 @@ final class HourUITests: XCTestCase {
         let choose = app.buttons["写真を選ぶ"].exists ? app.buttons["写真を選ぶ"] : app.buttons["写真を選び直す"]
         XCTAssertTrue(choose.waitForExistence(timeout: 10))
         choose.tap()
-        let cells = app.collectionViews.cells
-        XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        // SwiftUI's editor Form also exposes collection-view cells underneath
+        // the remote picker, including while it is still loading. Query the
+        // actual photo thumbnails, not all cells in the application.
+        let photos = app.images.matching(NSPredicate(
+            format: "identifier == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+            "PXGGridLayout-Info", "Photo,", "写真、", "写真,"))
+        XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 60), app.debugDescription)
         // CI imports exactly two artificial PNGs into its fresh simulator.
         // Fail instead of selecting arbitrary pre-existing library photos.
-        XCTAssertEqual(cells.count, 2, "Use the CI fixture library with exactly two artificial photos")
-        cells.element(boundBy: index).tap()
+        XCTAssertEqual(photos.count, 2, "Use the CI fixture library with exactly two artificial photos. \(app.debugDescription)")
+        photos.element(boundBy: index).tap()
         XCTAssertTrue(app.images["選択した写真"].waitForExistence(timeout: 15), app.debugDescription)
     }
 
@@ -103,8 +108,8 @@ final class HourUITests: XCTestCase {
         input.tap(); input.typeText("明日11–13時 ランチ")
         app.buttons["詳細入力で調整"].tap()
         XCTAssertEqual(app.textFields["eventTitle"].value as? String, "ランチ")
-        assertDatePicker(app.datePickers["開始"], day: tomorrow, hour: 11)
-        assertDatePicker(app.datePickers["終了"], day: tomorrow, hour: 13)
+        assertDatePicker(app.cells.containing(.staticText, identifier: "開始").datePickers.firstMatch, day: tomorrow, hour: 11)
+        assertDatePicker(app.cells.containing(.staticText, identifier: "終了").datePickers.firstMatch, day: tomorrow, hour: 13)
         append(" 詳細確認", to: app.textFields["eventTitle"], expected: "ランチ 詳細確認")
         app.buttons["saveEvent"].tap()
         let event = app.buttons.containing(.staticText, identifier: "ランチ 詳細確認").firstMatch
@@ -112,8 +117,8 @@ final class HourUITests: XCTestCase {
         event.staticTexts["ランチ 詳細確認"].tap()
         XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["eventTitle"].value as? String, "ランチ 詳細確認")
-        assertDatePicker(app.datePickers["開始"], day: tomorrow, hour: 11)
-        assertDatePicker(app.datePickers["終了"], day: tomorrow, hour: 13)
+        assertDatePicker(app.cells.containing(.staticText, identifier: "開始").datePickers.firstMatch, day: tomorrow, hour: 11)
+        assertDatePicker(app.cells.containing(.staticText, identifier: "終了").datePickers.firstMatch, day: tomorrow, hour: 13)
     }
 
     func testPhotoAndMemoCreationReplacementAndRelaunch() {
