@@ -78,11 +78,11 @@ jobs:
           udid="$(python3 -c 'import json; print(json.load(open("artifacts/selected-simulator.json"))["udid"])')"
           state="$(python3 -c 'import json; print(json.load(open("artifacts/selected-simulator.json"))["state"])')"
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          open -a "$(xcode-select -p)/Applications/Simulator.app"
           if [ "$state" != Booted ]; then
             xcrun simctl boot "$udid"
           fi
           xcrun simctl bootstatus "$udid" -b | tee artifacts/simulator-boot.log
+          open -a "$(xcode-select -p)/Applications/Simulator.app"
 
       - name: Run Foundation unit tests
         id: core
