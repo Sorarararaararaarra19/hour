@@ -54,7 +54,11 @@ final class HourUITests: XCTestCase {
         app.buttons["saveEvent"].tap()
         let event = app.buttons.containing(.staticText, identifier: "ランチ確認").firstMatch
         revealEvent(event, in: app)
-        event.tap()
+        // A plain SwiftUI HStack button can include transparent Spacer area.
+        // Tap its visible title, rather than the empty centre of the row.
+        let eventLabel = event.staticTexts["ランチ確認"]
+        XCTAssertTrue(eventLabel.waitForExistence(timeout: 10))
+        eventLabel.tap()
         XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 10))
         let title = app.textFields["eventTitle"]
         let expectedTitle = "ランチ確認 編集済み"
