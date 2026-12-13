@@ -1,0 +1,184 @@
+name: hour iOS build, launch and tests
+
+on:
+  push:
+    branches: [codex/hour-ios-local-memory]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hour-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    # Standard runner: no paid large/xlarge runner, no signing or deployment.
+    runs-on: macos-15
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the exact triggering commit
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Record environment and boot one installed iPhone
+        id: environment
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          {
+            git rev-parse HEAD
+            sw_vers
+            uname -m
+            xcode-select -p
+            xcodebuild -version
+            xcodebuild -showsdks
+          } | tee artifacts/environment.log
+          xcrun simctl list runtimes --json > artifacts/runtimes.json
+          xcrun simctl list devices available --json > artifacts/devices.json
+          python3 <<'PY'
+          import json, os, re
+          with open('artifacts/devices.json') as f:
+              devices = json.load(f)['devices']
+          candidates = []
+          for runtime, rows in devices.items():
+              match = re.search(r'\.iOS-(\d+(?:-\d+)*)$', runtime)
+              if not match:
+                  continue
+              version = tuple(map(int, match.group(1).split('-')))
+              if version < (17,):
+                  continue
+              for device in rows:
+                  if device.get('isAvailable') and device['name'].startswith('iPhone'):
+                      candidates.append((version, device['name'], runtime, device))
+          if not candidates:
+              raise SystemExit('No installed, available iPhone simulator with iOS >= 17')
+          version, name, runtime, device = sorted(candidates, key=lambda x: (x[0], x[1]), reverse=True)[0]
+          selected = {'name': name, 'runtime': runtime, 'udid': device['udid'], 'state': device['state']}
+          with open('artifacts/selected-simulator.json', 'w') as f:
+              json.dump(selected, f, indent=2)
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('SIMULATOR_UDID=' + device['udid'] + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('udid=' + device['udid'] + '\n')
+          print(json.dumps(selected, indent=2))
+          PY
+          udid="$(python3 -c 'import json; print(json.load(open("artifacts/selected-simulator.json"))["udid"])')"
+          state="$(python3 -c 'import json; print(json.load(open("artifacts/selected-simulator.json"))["state"])')"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          open -a Simulator
+          if [ "$state" != Booted ]; then
+            xcrun simctl boot "$udid"
+          fi
+          xcrun simctl bootstatus "$udid" -b | tee artifacts/simulator-boot.log
+
+      - name: Run Foundation unit tests
+        id: core
+        if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          swift test --package-path ios 2>&1 | tee artifacts/swift-test.log
+
+      - name: Build the iOS app for the selected simulator
+        id: build
+        if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/Hour.xcodeproj -scheme Hour \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            -destination-timeout 120 \
+            -derivedDataPath "$RUNNER_TEMP/hour-derived" \
+            -resultBundlePath artifacts/build.xcresult \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee artifacts/build.log
+
+      - name: Install, launch and capture the running app
+        id: launch
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/hour-derived/Build/Products/Debug-iphonesimulator/Hour.app"
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl install "$SIMULATOR_UDID" "$app" 2>&1 | tee artifacts/install.log
+          xcrun simctl launch "$SIMULATOR_UDID" "$bundle_id" 2>&1 | tee artifacts/launch.log
+          sleep 5
+          xcrun simctl spawn "$SIMULATOR_UDID" launchctl list > artifacts/simulator-processes.log
+          grep -F "$bundle_id" artifacts/simulator-processes.log
+          xcrun simctl io "$SIMULATOR_UDID" screenshot artifacts/hour-launch.png
+
+      - name: Run existing iOS unit and UI tests on the same iPhone
+        id: tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/Hour.xcodeproj -scheme Hour \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            -destination-timeout 120 \
+            -derivedDataPath "$RUNNER_TEMP/hour-derived" \
+            -resultBundlePath artifacts/tests.xcresult \
+            -parallel-testing-enabled NO \
+            -maximum-concurrent-test-simulator-destinations 1 \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 180 \
+            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/xcode-test.log
+
+      - name: Extract actual test results and write summary
+        if: ${{ always() }}
+        env:
+          CORE_RESULT: ${{ steps.core.outcome }}
+          BUILD_RESULT: ${{ steps.build.outcome }}
+          LAUNCH_RESULT: ${{ steps.launch.outcome }}
+          TEST_RESULT: ${{ steps.tests.outcome }}
+        run: |
+          mkdir -p artifacts
+          if [ -d artifacts/tests.xcresult ]; then
+            xcrun xcresulttool get test-results summary --path artifacts/tests.xcresult \
+              > artifacts/test-summary.json 2> artifacts/xcresult-summary-error.log || true
+            xcrun xcresulttool get test-results tests --path artifacts/tests.xcresult \
+              > artifacts/test-tree.json 2> artifacts/xcresult-tree-error.log || true
+          fi
+          {
+            echo '# hour iOS verification'
+            echo "Commit: $GITHUB_SHA"
+            echo "Foundation tests: $CORE_RESULT"
+            echo "iOS build: $BUILD_RESULT"
+            echo "Install/launch: $LAUNCH_RESULT"
+            echo "iOS unit/UI tests: $TEST_RESULT"
+            echo '## Environment and selected simulator'
+            echo '```text'
+            cat artifacts/environment.log artifacts/selected-simulator.json 2>/dev/null || true
+            echo '```'
+            echo '## Actual XCTest summary (not a predeclared test count)'
+            echo '```json'
+            cat artifacts/test-summary.json 2>/dev/null || true
+            echo '```'
+            echo '## First errors, if any'
+            echo '```text'
+            grep -m 12 -E 'error:|failed|Error Domain' artifacts/build.log artifacts/xcode-test.log 2>/dev/null || true
+            echo '```'
+            echo 'See the hour-ios-evidence artifact for complete logs, result bundles and launch screenshot.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve logs, result bundles and screenshot
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: hour-ios-evidence
+          path: artifacts/
+          retention-days: 3
+          if-no-files-found: warn
