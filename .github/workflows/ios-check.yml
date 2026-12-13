@@ -35,6 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
+          exec > >(tee -a artifacts/simulator-setup.log) 2>&1
           {
             git rev-parse HEAD
             sw_vers
@@ -46,7 +47,9 @@ jobs:
           xcrun simctl list runtimes --json > artifacts/runtimes.json
           xcrun simctl list devices available --json > artifacts/devices.json
           python3 <<'PY'
-          import json, os, re
+          import json, os, re, subprocess
+          sdk = subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], text=True).strip()
+          sdk_version = tuple(map(int, sdk.split('.')))
           with open('artifacts/devices.json') as f:
               devices = json.load(f)['devices']
           candidates = []
@@ -55,15 +58,15 @@ jobs:
               if not match:
                   continue
               version = tuple(map(int, match.group(1).split('-')))
-              if version < (17,):
+              if version < (17,) or version[0] != sdk_version[0] or version > sdk_version:
                   continue
               for device in rows:
                   if device.get('isAvailable') and device['name'].startswith('iPhone'):
                       candidates.append((version, device['name'], runtime, device))
           if not candidates:
-              raise SystemExit('No installed, available iPhone simulator with iOS >= 17')
-          version, name, runtime, device = sorted(candidates, key=lambda x: (x[0], x[1]), reverse=True)[0]
-          selected = {'name': name, 'runtime': runtime, 'udid': device['udid'], 'state': device['state']}
+              raise SystemExit('No installed iPhone simulator compatible with selected Xcode SDK ' + sdk)
+          version, name, runtime, device = sorted(candidates, key=lambda x: (x[0], x[1] == 'iPhone 16', x[1]), reverse=True)[0]
+          selected = {'name': name, 'runtime': runtime, 'sdk': sdk, 'udid': device['udid'], 'state': device['state']}
           with open('artifacts/selected-simulator.json', 'w') as f:
               json.dump(selected, f, indent=2)
           with open(os.environ['GITHUB_ENV'], 'a') as f:
@@ -75,7 +78,7 @@ jobs:
           udid="$(python3 -c 'import json; print(json.load(open("artifacts/selected-simulator.json"))["udid"])')"
           state="$(python3 -c 'import json; print(json.load(open("artifacts/selected-simulator.json"))["state"])')"
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-          open -a Simulator
+          open -a "$(xcode-select -p)/Applications/Simulator.app"
           if [ "$state" != Booted ]; then
             xcrun simctl boot "$udid"
           fi
@@ -169,7 +172,7 @@ jobs:
             echo '```'
             echo '## First errors, if any'
             echo '```text'
-            grep -m 12 -E 'error:|failed|Error Domain' artifacts/build.log artifacts/xcode-test.log 2>/dev/null || true
+            grep -m 12 -E 'error:|failed|Error Domain|Unable' artifacts/simulator-setup.log artifacts/build.log artifacts/xcode-test.log 2>/dev/null || true
             echo '```'
             echo 'See the hour-ios-evidence artifact for complete logs, result bundles and launch screenshot.'
           } >> "$GITHUB_STEP_SUMMARY"
