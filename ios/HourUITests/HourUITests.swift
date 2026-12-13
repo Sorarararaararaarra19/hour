@@ -102,6 +102,12 @@ final class HourUITests: XCTestCase {
     private func revealInMemoryForm(_ element: XCUIElement, in app: XCUIApplication) {
         let form = app.collectionViews.firstMatch
         for _ in 0..<8 {
+            let keyboardIntroduction = app.staticTexts["Speed up your typing by sliding your finger across the letters to compose a word."]
+            if keyboardIntroduction.exists {
+                // iOS can show QuickPath's first-use card when focus returns
+                // from PhotosPicker; complete that system introduction.
+                app.buttons["Continue"].tap()
+            }
             let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY
             if element.exists, element.isHittable,
                element.frame.minY > form.frame.minY + 60, element.frame.maxY < bottom - 8 {
