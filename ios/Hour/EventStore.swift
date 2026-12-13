@@ -1,0 +1,55 @@
+import SwiftUI
+import UIKit
+
+@MainActor
+final class EventStore: ObservableObject {
+    @Published private(set) var library = HourLibrary()
+    @Published private(set) var loadError: String?
+    private var storage: LibraryStorage?
+    var events: [HourEvent] { library.events }
+    var memories: [MemoryEntry] { library.memories.sorted { $0.date > $1.date } }
+
+    init() {
+        do {
+            var storage = try LibraryStorage.applicationStorage()
+            #if DEBUG
+            // UI tests use a separate sandbox directory and never reset normal data.
+            if ProcessInfo.processInfo.environment["HOUR_UI_TESTING"] == "1" {
+                storage = LibraryStorage(directory: storage.directory.appendingPathComponent("ui-test-fixture", isDirectory: true))
+                if ProcessInfo.processInfo.environment["HOUR_RESET_SAMPLE"] == "1",
+                   FileManager.default.fileExists(atPath: storage.directory.path) {
+                    try FileManager.default.removeItem(at: storage.directory)
+                }
+            }
+            #endif
+            self.storage = storage
+            if let saved = try storage.load() { library = saved }
+            else {
+                guard let url = Bundle.main.url(forResource: "sample-garden", withExtension: "png"),
+                      let image = UIImage(contentsOfFile: url.path), let jpeg = image.jpegData(compressionQuality: 0.85) else {
+                    throw LibraryError.invalidPhoto
+                }
+                library = try storage.seed(SampleData.library(), photo: jpeg)
+            }
+        } catch {
+            loadError = "保存データを読み込めませんでした。データ保護のため保存を停止しています。\n\(error.localizedDescription)"
+        }
+    }
+
+    func saveEvent(_ event: HourEvent, editing: Bool) throws {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        library = try storage.savingEvent(event, editing: editing, in: library)
+    }
+
+    func saveMemory(_ entry: MemoryEntry, photo: PhotoChange, editing: Bool) throws {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        library = try storage.savingMemory(entry, photo: photo, editing: editing, in: library)
+    }
+
+    func photoURL(for entry: MemoryEntry) -> URL? { storage?.photoURL(for: entry) }
+
+    func events(on day: Date, calendar: Calendar) -> [HourEvent] {
+        events.filter { $0.occurs(on: day, calendar: calendar) }
+            .sorted { $0.start < $1.start }
+    }
+}
