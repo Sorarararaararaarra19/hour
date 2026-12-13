@@ -99,6 +99,23 @@ final class HourUITests: XCTestCase {
         return photo.frame.width / photo.frame.height
     }
 
+    private func revealInMemoryForm(_ element: XCUIElement, in app: XCUIApplication) {
+        let form = app.collectionViews.firstMatch
+        for _ in 0..<8 {
+            let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY
+            if element.exists, element.isHittable,
+               element.frame.minY > form.frame.minY + 60, element.frame.maxY < bottom - 8 {
+                return
+            }
+            // Drag the Form's outer gutter above the keyboard. A full-screen
+            // swipe can land in the keyboard or in the TextEditor, and lazy
+            // Form rows (including Save) may not exist until scrolled in.
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.45))
+                .press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.12)))
+        }
+        XCTFail("Could not reveal the memory form control. \(app.debugDescription)")
+    }
+
     func testQuickInputTransfersToDetailsAndSaves() {
         let app = launch()
         let tomorrow = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: Date())!
@@ -131,7 +148,8 @@ final class HourUITests: XCTestCase {
         app.textViews["memoryNoteInput"].typeText(note)
         app.swipeDown()
         selectFixturePhoto(0, in: app)
-        app.swipeUp(); app.buttons["saveMemory"].tap()
+        revealInMemoryForm(app.buttons["saveMemory"], in: app)
+        app.buttons["saveMemory"].tap()
         openMemory(note, in: app)
         let originalAspect = photoAspect(in: app, attachment: "created-photo")
         relaunchMemory(note, in: app)
@@ -139,10 +157,11 @@ final class HourUITests: XCTestCase {
 
         app.buttons["editMemory"].tap()
         selectFixturePhoto(1, in: app)
-        app.swipeUp()
+        revealInMemoryForm(app.textViews["memoryNoteInput"], in: app)
         let expectedNote = note + " 入替済み"
         append(" 入替済み", to: app.textViews["memoryNoteInput"], expected: expectedNote, isTextView: true)
-        app.swipeUp(); app.buttons["saveMemory"].tap()
+        revealInMemoryForm(app.buttons["saveMemory"], in: app)
+        app.buttons["saveMemory"].tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["memoryNote"].label, expectedNote)
         let replacedAspect = photoAspect(in: app, attachment: "replaced-photo")
