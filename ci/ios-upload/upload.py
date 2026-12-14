@@ -134,7 +134,8 @@ def altool(ipa, key_directory, env, operation, evidence):
                  "--bundle-short-version-string", info["CFBundleShortVersionString"]]
     else:
         raise ValueError("Unsupported Apple operation")
-    args += ["--type", "ios", "--apiKey", KEY_ID, "--apiIssuer", ISSUER_ID, "--output-format", "json"]
+    args += ["--type", "ios", env.get("HOUR_ALTOOL_KEY_FLAG", "--apiKey"), KEY_ID,
+             env.get("HOUR_ALTOOL_ISSUER_FLAG", "--apiIssuer"), ISSUER_ID, "--output-format", "json"]
     process = subprocess.run(args,
                              env=child_env, capture_output=True, text=True, timeout=1200)
     # Preserve Apple's product errors, never raw tool output, tokens or key material.
@@ -188,17 +189,29 @@ def execute(mode):
         decoded = None
         check_authentication(key, env)
         result["authenticationVerified"] = True
-        help_text = run_private(["xcrun", "altool", "--help"], env)
-        if any(flag not in help_text for flag in (b"--apiKey", b"--apiIssuer", b"--validate-app", b"--upload-package")):
+        help_process = subprocess.run(["xcrun", "altool", "--help"], env=env,
+                                      capture_output=True, text=True, timeout=60)
+        help_text = help_process.stdout + help_process.stderr
+        (evidence / "altool-help.txt").write_text(help_text)
+        # Recent Xcode versions print help to stderr and may use hyphenated flag names.
+        key_flag = next((flag for flag in ("--api-key", "--apiKey") if flag in help_text), None)
+        issuer_flag = next((flag for flag in ("--api-issuer", "--apiIssuer") if flag in help_text), None)
+        (evidence / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
+        if (not key_flag or not issuer_flag
+                or any(flag not in help_text for flag in ("--validate-app", "--upload-package"))):
+            print(help_text, flush=True)  # Help contains no credentials or application data.
             raise RuntimeError("Installed altool does not support the required upload/authentication options")
+        env.update(HOUR_ALTOOL_KEY_FLAG=key_flag, HOUR_ALTOOL_ISSUER_FLAG=issuer_flag)
         result["uploadToolVerified"] = True
         if mode == "upload":
             def deliver(ipa, archive_result, build_env):
                 require_upload_approval(os.environ)
                 if archive_result.get("bundleID") != BUNDLE_ID:
                     raise ValueError("Refusing to upload another app")
-                altool(ipa, key_directory, build_env, "--validate-app", evidence)
-                altool(ipa, key_directory, build_env, "--upload-package", evidence)
+                delivery_env = {**build_env, "HOUR_ALTOOL_KEY_FLAG": key_flag,
+                                "HOUR_ALTOOL_ISSUER_FLAG": issuer_flag}
+                altool(ipa, key_directory, delivery_env, "--validate-app", evidence)
+                altool(ipa, key_directory, delivery_env, "--upload-package", evidence)
                 result.update(uploaded=True, buildNumber=archive_result["buildNumber"],
                               appleProcessing="pending", testersAdded=False, appStoreRelease=False)
             device.build("signed", export_consumer=deliver)
