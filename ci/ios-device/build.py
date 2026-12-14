@@ -1,4 +1,4 @@
-"""Build evidence for a physical iPhone. Never contacts App Store Connect."""
+"""Build a local device archive. Optional IPA consumers must explicitly opt in."""
 import argparse
 import base64
 import datetime as dt
@@ -101,7 +101,9 @@ def required(name, values):
     return value
 
 
-def build(mode):
+def build(mode, export_consumer=None):
+    if export_consumer is not None and mode != "signed":
+        raise ValueError("An exported IPA consumer requires signed mode")
     if sys.platform != "darwin" or os.environ.get("GITHUB_ACTIONS") != "true":
         raise RuntimeError("Run this build script only on a GitHub-hosted macOS runner")
     # Remove secrets from the environment inherited by xcodebuild and other tools.
@@ -209,6 +211,8 @@ def build(mode):
                 result.update(signatureVerified=True, ipaExported=True)
             (evidence / "archive-summary.json").write_text(json.dumps(result, indent=2) + "\n")
             print(json.dumps(result, indent=2), flush=True)
+            if export_consumer is not None:
+                export_consumer(ipas[0], result, env)
             # No archive, IPA, profile, certificate or private key is copied to artifacts.
         finally:
             for destination in installed_profiles:
