@@ -12,13 +12,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: hour-testflight-${{ github.ref }}
+  group: hour-testflight-intel-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   apple-authentication:
     if: ${{ github.repository == 'Sorarararaararaarra19/hour' && github.ref == 'refs/heads/codex/hour-ios-local-memory' }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -41,7 +41,7 @@ jobs:
   approved-upload:
     needs: apple-authentication
     if: ${{ vars.HOUR_TESTFLIGHT_APPROVED_SHA == github.sha && github.repository == 'Sorarararaararaarra19/hour' && github.ref == 'refs/heads/codex/hour-ios-local-memory' }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
