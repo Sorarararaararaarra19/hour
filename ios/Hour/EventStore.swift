@@ -48,8 +48,21 @@ final class EventStore: ObservableObject {
 
     func photoURL(for entry: MemoryEntry) -> URL? { storage?.photoURL(for: entry) }
 
+    func deleteEvent(_ id: UUID) throws {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        library = try storage.deletingEvent(id, in: library)
+    }
+
+    func deleteMemory(_ id: UUID) throws {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        library = try storage.deletingMemory(id, in: library)
+    }
+
     func events(on day: Date, calendar: Calendar) -> [HourEvent] {
-        events.filter { $0.occurs(on: day, calendar: calendar) }
-            .sorted { $0.start < $1.start }
+        events.compactMap { $0.occurrence(on: day, calendar: calendar) }
+            .sorted { lhs, rhs in
+                if (lhs.allDay == true) != (rhs.allDay == true) { return lhs.allDay == true }
+                return lhs.start < rhs.start
+            }
     }
 }

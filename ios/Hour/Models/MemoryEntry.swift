@@ -38,6 +38,41 @@ struct HourLibrary: Codable, Equatable {
 
 enum PhotoChange { case keep, remove, replace(Data) }
 
+struct Milestone: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var date: Date
+    var birthday = false
+    var annual = true
+    var countMonths = false
+
+    func occurs(on day: Date, calendar: Calendar) -> Bool {
+        let base = calendar.startOfDay(for: date)
+        let target = calendar.startOfDay(for: day)
+        guard target >= base else { return false }
+        if !annual { return target == base }
+        let month = calendar.component(.month, from: base)
+        var number = calendar.component(.day, from: base)
+        if month == 2, number == 29, calendar.range(of: .day, in: .month, for: day)?.count == 28 { number = 28 }
+        return calendar.component(.month, from: target) == month && calendar.component(.day, from: target) == number
+    }
+
+    func caption(on day: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: day))
+        if birthday { return "🎂 \(title) · \(calendar.component(.year, from: day) - calendar.component(.year, from: date))歳" }
+        if countMonths { return "♡ \(title) · \(parts.year ?? 0)年\(parts.month ?? 0)ヶ月目" }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: day)).day ?? 0
+        return "♡ \(title) · \(days + 1)日目"
+    }
+
+    static func decode(_ value: String) -> [Milestone] {
+        value.data(using: .utf8).flatMap { try? JSONDecoder().decode([Milestone].self, from: $0) } ?? []
+    }
+    static func encode(_ rows: [Milestone]) -> String {
+        (try? JSONEncoder().encode(rows)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+}
+
 enum LibraryError: LocalizedError {
     case emptyMemory, noteTooLong, invalidPhoto, photoTooLarge, missingRecord
     case unsupportedVersion, duplicateID, missingPhoto

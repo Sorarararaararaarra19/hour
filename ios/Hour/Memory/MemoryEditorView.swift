@@ -3,6 +3,7 @@ import PhotosUI
 import UIKit
 
 struct MemoryEditorView: View {
+    @Environment(\.hourPalette) private var theme
     @EnvironmentObject private var store: EventStore
     @Environment(\.dismiss) private var dismiss
     @State private var date: Date
@@ -12,6 +13,7 @@ struct MemoryEditorView: View {
     @State private var removed = false
     @State private var loading = false
     @State private var errorMessage: String?
+    @State private var confirmingDelete = false
     private let original: MemoryEntry?
 
     init(entry: MemoryEntry? = nil) {
@@ -29,7 +31,7 @@ struct MemoryEditorView: View {
         NavigationStack {
             Form {
                 Section("出来事の日付") { DatePicker("日付", selection: $date, displayedComponents: .date) }
-                    .listRowBackground(HourTheme.white)
+                    .listRowBackground(theme.white)
                 Section("写真") {
                     if let replacement, let image = UIImage(data: replacement) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260).accessibilityLabel("選択した写真")
@@ -44,28 +46,41 @@ struct MemoryEditorView: View {
                         Button("写真を外す") { replacement = nil; removed = true; selection = nil; errorMessage = nil }
                     }
                     Text("写真はこのアプリ内にコピーして保存します。")
-                        .font(.caption).foregroundStyle(HourTheme.muted)
-                }.listRowBackground(HourTheme.white)
+                        .font(.caption).foregroundStyle(theme.muted)
+                }.listRowBackground(theme.white)
                 Section("メモ") {
                     TextEditor(text: $note).frame(minHeight: 150).accessibilityIdentifier("memoryNoteInput")
                     Text("\(note.count) / 5000文字").font(.caption)
-                        .foregroundStyle(note.count > 5000 ? HourTheme.rust : HourTheme.muted)
-                }.listRowBackground(HourTheme.white)
+                        .foregroundStyle(note.count > 5000 ? theme.rust : theme.muted)
+                }.listRowBackground(theme.white)
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(HourTheme.rust) }.listRowBackground(HourTheme.white)
+                    Section { Text(errorMessage).foregroundStyle(theme.rust) }.listRowBackground(theme.white)
                 }
                 Section {
                     Button("保存", action: save).buttonStyle(HourPrimaryButton())
                         .disabled(!canSave).opacity(canSave ? 1 : 0.5)
                         .accessibilityIdentifier("saveMemory").listRowInsets(EdgeInsets())
                 }.listRowBackground(Color.clear)
+                if original != nil {
+                    Section {
+                        Button("記録を削除", role: .destructive) { confirmingDelete = true }
+                            .disabled(loading || store.loadError != nil)
+                    }
+                }
             }
-            .scrollContentBackground(.hidden).background(HourTheme.paper).foregroundStyle(HourTheme.ink)
+            .scrollContentBackground(.hidden).background(theme.paper).foregroundStyle(theme.ink)
             .navigationTitle(original == nil ? "記録を追加" : "記録を編集").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } } }
             .task(id: selection) { await loadPhoto() }
             .interactiveDismissDisabled(loading)
             .scrollDismissesKeyboard(.interactively)
+            .confirmationDialog("この記録を削除しますか？ 元に戻せません。", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("削除する", role: .destructive) {
+                    do { if let original { try store.deleteMemory(original.id); dismiss() } }
+                    catch { errorMessage = error.localizedDescription }
+                }
+                Button("キャンセル", role: .cancel) { }
+            }
         }
     }
 

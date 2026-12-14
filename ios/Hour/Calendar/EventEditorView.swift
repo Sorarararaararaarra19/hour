@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct EventEditorView: View {
+    @Environment(\.hourPalette) private var theme
     @EnvironmentObject private var store: EventStore
     @Environment(\.dismiss) private var dismiss
     private enum InputMode: String, CaseIterable { case quick = "かんたん入力", details = "詳細入力" }
@@ -11,6 +12,13 @@ struct EventEditorView: View {
     @State private var end: Date
     @State private var errorMessage: String?
     @State private var parsingNow = Date()
+    @State private var allDay = false
+    @State private var note = ""
+    @State private var place = ""
+    @State private var tag = -1
+    @State private var recurrence = EventRecurrence()
+    @State private var confirmingDelete = false
+    @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     let onSave: (HourEvent) -> Void
     private let original: HourEvent?
 
@@ -19,6 +27,14 @@ struct EventEditorView: View {
         let date = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: selectedDay)!
         _start = State(initialValue: event?.start ?? date)
         _end = State(initialValue: event?.end ?? calendar.date(byAdding: .hour, value: 1, to: date)!)
+        if event?.allDay == true, let event {
+            _end = State(initialValue: calendar.date(byAdding: .day, value: -1, to: event.end)!)
+        }
+        _allDay = State(initialValue: event?.allDay ?? false)
+        _note = State(initialValue: event?.note ?? "")
+        _place = State(initialValue: event?.place ?? "")
+        _tag = State(initialValue: event?.tag ?? -1)
+        _recurrence = State(initialValue: event?.recurrence ?? EventRecurrence())
         _title = State(initialValue: event?.title ?? "")
         _mode = State(initialValue: event == nil ? .quick : .details)
         original = event
@@ -31,7 +47,8 @@ struct EventEditorView: View {
 
     private var canSave: Bool {
         if mode == .quick { if case .success = quickResult { return true }; return false }
-        return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && title.count <= 100 && end > start
+        let rangeValid = allDay ? MonthCalendar.gregorian().startOfDay(for: end) >= MonthCalendar.gregorian().startOfDay(for: start) : end > start
+        return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && title.count <= 100 && rangeValid && note.count <= 3000 && place.count <= 150
     }
 
     var body: some View {
@@ -41,14 +58,14 @@ struct EventEditorView: View {
                     Picker("入力方法", selection: $mode) {
                         ForEach(InputMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
-                }.listRowBackground(HourTheme.paper) }
+                }.listRowBackground(theme.paper) }
                 if mode == .quick {
                     Section("かんたん入力") {
                         TextField("明日11–13時 ランチ", text: $quickText, axis: .vertical)
                             .accessibilityIdentifier("quickInput")
                         Text("今日・明日・明後日 ＋ 開始–終了時 ＋ 予定名")
-                            .font(.caption).foregroundStyle(HourTheme.muted)
-                    }.listRowBackground(HourTheme.white)
+                            .font(.caption).foregroundStyle(theme.muted)
+                    }.listRowBackground(theme.white)
                     if !quickText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("保存する予定") {
                             switch quickResult {
@@ -58,37 +75,63 @@ struct EventEditorView: View {
                                      event.end.formatted(date: .omitted, time: .shortened))
                                 Button("詳細入力で調整") { useDetails(event) }
                             case .failure(let error):
-                                Text(error.localizedDescription).foregroundStyle(HourTheme.rust)
+                                Text(error.localizedDescription).foregroundStyle(theme.rust)
                             }
-                        }.listRowBackground(HourTheme.white)
+                        }.listRowBackground(theme.white)
                     }
                 } else {
                     Section("予定") {
                         TextField("予定名", text: $title).accessibilityIdentifier("eventTitle")
-                        DatePicker("開始", selection: $start)
-                        DatePicker("終了", selection: $end)
-                        if end <= start { Text("終了は開始より後にしてください。").foregroundStyle(HourTheme.rust) }
-                    }.listRowBackground(HourTheme.white)
+                        Toggle("終日", isOn: $allDay)
+                        DatePicker("開始", selection: $start, displayedComponents: allDay ? [.date] : [.date, .hourAndMinute])
+                        DatePicker("終了", selection: $end, displayedComponents: allDay ? [.date] : [.date, .hourAndMinute])
+                        if !allDay && end <= start { Text("終了は開始より後にしてください。").foregroundStyle(theme.rust) }
+                    }.listRowBackground(theme.white)
+                    Section("詳細") {
+                        Picker("繰り返し", selection: $recurrence.kind) {
+                            ForEach(EventRecurrence.Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        if recurrence.kind == .custom {
+                            Stepper("間隔 \(recurrence.interval)", value: $recurrence.interval, in: 1...999)
+                            Picker("単位", selection: $recurrence.unit) {
+                                ForEach(EventRecurrence.Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }
+                        }
+                        TextField("場所", text: $place).accessibilityIdentifier("eventPlace")
+                        Text("場所は手入力で保存できます。施設・住所の検索は対応予定です。")
+                            .font(.caption).foregroundStyle(theme.muted)
+                        Picker("タグ", selection: $tag) {
+                            Text("なし").tag(-1)
+                            ForEach(EventTag.decode(tagsJSON).filter { !$0.name.isEmpty || $0.id == tag }) { item in
+                                Text(item.label.isEmpty ? "タグ \(item.id + 1)" : item.label).tag(item.id)
+                            }
+                        }
+                        TextField("メモ", text: $note, axis: .vertical).lineLimit(3...8).accessibilityIdentifier("eventNote")
+                        if let rule = original?.recurrence, rule.kind != .none {
+                            Text("繰り返し予定の変更・削除はシリーズ全体に適用されます。")
+                                .font(.caption).foregroundStyle(theme.muted)
+                        }
+                    }.listRowBackground(theme.white)
                 }
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(HourTheme.rust) }.listRowBackground(HourTheme.white)
+                    Section { Text(errorMessage).foregroundStyle(theme.rust) }.listRowBackground(theme.white)
+                }
+                if original != nil {
+                    Section { Button("予定を削除", role: .destructive) { confirmingDelete = true } }
                 }
                 Section {
-                    Button("保存", action: save).buttonStyle(HourPrimaryButton())
-                        .disabled(!canSave).opacity(canSave ? 1 : 0.5)
-                        .accessibilityIdentifier("saveEvent")
-                        .listRowInsets(EdgeInsets())
-                }.listRowBackground(Color.clear)
-                Section {
                     Text("予定はこの端末内に保存されます。")
-                        .font(.caption).foregroundStyle(HourTheme.muted)
+                        .font(.caption).foregroundStyle(theme.muted)
                 }.listRowBackground(Color.clear)
             }
-            .scrollContentBackground(.hidden).background(HourTheme.paper)
-            .foregroundStyle(HourTheme.ink)
+            .scrollContentBackground(.hidden).background(theme.paper)
+            .foregroundStyle(theme.ink)
             .navigationTitle(original == nil ? "予定を追加" : "予定を編集").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", action: save).disabled(!canSave).accessibilityIdentifier("saveEvent")
+                }
             }
             .onChange(of: quickText) { _, _ in parsingNow = Date(); errorMessage = nil }
             .onChange(of: mode) { old, new in
@@ -97,6 +140,13 @@ struct EventEditorView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .confirmationDialog("この予定を削除しますか？ 繰り返し予定はシリーズ全体が削除されます。元に戻せません。", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("削除する", role: .destructive) {
+                    do { if let original { try store.deleteEvent(original.id); dismiss() } }
+                    catch { errorMessage = error.localizedDescription }
+                }
+                Button("キャンセル", role: .cancel) { }
+            }
         }
     }
 
@@ -112,7 +162,12 @@ struct EventEditorView: View {
             if mode == .quick {
                 event = try quickResult.get()
             } else {
-                event = try HourEvent(id: original?.id ?? UUID(), title: title, start: start, end: end).validated()
+                let calendar = MonthCalendar.gregorian()
+                let first = allDay ? calendar.startOfDay(for: start) : start
+                let last = allDay ? calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end))! : end
+                event = try HourEvent(id: original?.id ?? UUID(), title: title, start: first, end: last,
+                                      allDay: allDay, note: note, place: place, tag: tag < 0 ? nil : tag,
+                                      recurrence: recurrence).validated()
             }
             try store.saveEvent(event, editing: original != nil)
             onSave(event)

@@ -1,4 +1,6 @@
 import XCTest
+import UIKit
+import Vision
 
 final class HourUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
@@ -204,8 +206,14 @@ final class HourUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 3))
         app.tabBars.buttons["設定"].tap()
-        XCTAssertTrue(app.staticTexts["写真のバックアップ・復元"].exists)
-        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "対応予定")).count, 6)
+        for name in ["アカウント", "招待", "端末間同期", "写真のバックアップ・復元", "外部カレンダー連携", "ウィジェット"] {
+            let label = app.staticTexts[name]
+            for _ in 0..<12 {
+                if label.exists && label.isHittable { break }
+                app.swipeUp()
+            }
+            XCTAssertTrue(label.exists && label.isHittable, "The planned setting must be reachable: \(name)")
+        }
     }
 
     func testQuickEventEditAndRelaunch() {
@@ -262,5 +270,91 @@ final class HourUITests: XCTestCase {
         restored.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["memoryNote"].label, expectedNote)
+    }
+
+    func testTwoDigitDatesRenderAtLargeAndAccessibilitySizes() throws {
+        executionTimeAllowance = 240
+        for category in ["UICTContentSizeCategoryXXXL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+            let app = XCUIApplication()
+            app.launchEnvironment["HOUR_UI_TESTING"] = "1"
+            app.launchEnvironment["HOUR_RESET_SAMPLE"] = "1"
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", category]
+            app.launch()
+            XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
+            let calendar = Calendar(identifier: .gregorian)
+            let parts = calendar.dateComponents([.year, .month], from: Date())
+            for number in [10, 20, 28] {
+                let day = app.buttons["day-\(parts.year!)-\(parts.month!)-\(number)"]
+                for _ in 0..<12 {
+                    if day.exists && day.isHittable && day.frame.maxY < app.buttons["addEvent"].frame.minY { break }
+                    app.scrollViews.firstMatch.swipeUp()
+                }
+                XCTAssertTrue(day.exists && day.isHittable)
+                day.tap()
+                XCTAssertTrue(day.isSelected)
+                let screenshot = day.screenshot()
+                let attachment = XCTAttachment(screenshot: screenshot)
+                attachment.name = "date-\(number)-\(category)"; attachment.lifetime = .keepAlways; add(attachment)
+                // Accessibility labels still contain the full date even when
+                // SwiftUI visibly renders an ellipsis. Read the actual pixels.
+                let cgImage = try XCTUnwrap(UIImage(data: screenshot.pngRepresentation)?.cgImage)
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.recognitionLanguages = ["en-US"]
+                request.usesLanguageCorrection = false
+                try VNImageRequestHandler(cgImage: cgImage).perform([request])
+                let recognized = (request.results ?? []).flatMap { $0.topCandidates(5).map(\.string) }
+                XCTAssertTrue(recognized.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines) == String(number) },
+                              "The actual date must render, not an ellipsis: \(recognized)")
+            }
+            app.terminate()
+        }
+    }
+
+    func testDisplaySettingsPersistAfterRelaunch() {
+        let app = launch()
+        app.tabBars.buttons["設定"].tap()
+        let toggle = app.switches["darkMode"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        let before = toggle.value as? String
+        toggle.tap()
+        let after = toggle.value as? String
+        XCTAssertNotEqual(after, before)
+        app.terminate()
+        app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
+        app.launch()
+        app.tabBars.buttons["設定"].tap()
+        XCTAssertTrue(app.switches["darkMode"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.switches["darkMode"].value as? String, after)
+    }
+
+    func testCalendarModesAndDetailedEventPersistence() {
+        let app = launch()
+        app.segmentedControls["calendarMode"].buttons["日"].tap()
+        XCTAssertTrue(app.staticTexts["時刻"].waitForExistence(timeout: 10))
+        app.segmentedControls["calendarMode"].buttons["週"].tap()
+        XCTAssertTrue(app.staticTexts["時刻"].exists)
+        app.segmentedControls["calendarMode"].buttons["月"].tap()
+        app.buttons["addEvent"].tap()
+        app.segmentedControls.buttons["詳細入力"].tap()
+        app.textFields["eventTitle"].tap(); app.textFields["eventTitle"].typeText("架空の詳細予定")
+        app.switches["終日"].tap()
+        for (identifier, value) in [("eventPlace", "架空の公園"), ("eventNote", "詳細の保存テスト")] {
+            let field = app.textFields[identifier].exists ? app.textFields[identifier] : app.textViews[identifier]
+            let form = app.collectionViews.firstMatch
+            for _ in 0..<10 {
+                if field.exists && field.isHittable && field.frame.maxY < (app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY) { break }
+                form.swipeUp()
+            }
+            XCTAssertTrue(field.exists && field.isHittable)
+            field.tap(); field.typeText(value)
+        }
+        app.buttons["saveEvent"].tap()
+        app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
+        let event = app.buttons.containing(.staticText, identifier: "架空の詳細予定").firstMatch
+        revealEvent(event, in: app)
+        XCTAssertTrue(event.staticTexts["終日"].exists)
+        XCTAssertTrue(event.staticTexts["架空の公園"].exists)
+        XCTAssertTrue(event.staticTexts["詳細の保存テスト"].exists)
     }
 }

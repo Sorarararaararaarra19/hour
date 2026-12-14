@@ -1,8 +1,12 @@
 import SwiftUI
 
 struct MemoryDetailView: View {
+    @Environment(\.hourPalette) private var theme
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: EventStore
     @State private var showingEditor = false
+    @State private var zoomPhoto = false
+    @AppStorage("hour.memberName", store: HourPreferences.defaults) private var memberName = "自分"
     let id: UUID
     private var entry: MemoryEntry? { store.library.memories.first { $0.id == id } }
 
@@ -15,15 +19,17 @@ struct MemoryDetailView: View {
                     if entry.photoFilename != nil {
                         LocalPhoto(url: store.photoURL(for: entry))
                             .frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 8))
+                            .onTapGesture { zoomPhoto = true }
+                            .accessibilityAddTraits(.isButton).accessibilityHint("タップして拡大")
                     }
                     Text(entry.note).lineSpacing(7).frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("memoryNote")
-                    Text("自分").font(.caption).foregroundStyle(HourTheme.muted)
+                    Text(memberName.isEmpty ? "自分" : memberName).font(.caption).foregroundStyle(theme.muted)
                 }
                 .padding(20).frame(maxWidth: 700).frame(maxWidth: .infinity)
             } else { Text("記録が見つかりません。").padding() }
         }
-        .background(HourTheme.paper).foregroundStyle(HourTheme.ink)
+        .background(theme.paper).foregroundStyle(theme.ink)
         .navigationTitle("日記").navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
@@ -33,5 +39,14 @@ struct MemoryDetailView: View {
             }
         }
         .sheet(isPresented: $showingEditor) { if let entry { MemoryEditorView(entry: entry) } }
+        .onChange(of: entry == nil) { _, missing in if missing { dismiss() } }
+        .fullScreenCover(isPresented: $zoomPhoto) {
+            NavigationStack {
+                ScrollView([.horizontal, .vertical]) {
+                    if let entry { LocalPhoto(url: store.photoURL(for: entry)).frame(minWidth: 300, minHeight: 300) }
+                }.navigationTitle("写真").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { zoomPhoto = false } } }
+            }
+        }
     }
 }

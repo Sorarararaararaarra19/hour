@@ -22,4 +22,16 @@ enum MonthCalendar {
             calendar.date(byAdding: .day, value: $0 - offset, to: first)!
         }
     }
+
+    // Same 2026–2027 holiday data as the existing Web app. No network request.
+    static func isWebHoliday(_ date: Date, calendar: Calendar) -> Bool {
+        let year = calendar.component(.year, from: date)
+        guard year == 2026 || year == 2027 else { return false }
+        let month = calendar.component(.month, from: date)
+        let day = calendar.component(.day, from: date)
+        let key = month * 100 + day
+        let fixed: Set<Int> = [101,211,223,429,503,504,505,811,923,1103,1123]
+        let extra: Set<Int> = year == 2026 ? [112,320,506,720,921,922,1012] : [111,321,322,719,920,1011]
+        return fixed.contains(key) || extra.contains(key)
+    }
 }

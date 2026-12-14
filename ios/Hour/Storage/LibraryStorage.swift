@@ -80,6 +80,24 @@ struct LibraryStorage {
         }
     }
 
+    func deletingEvent(_ id: UUID, in library: HourLibrary) throws -> HourLibrary {
+        guard library.events.contains(where: { $0.id == id }) else { throw LibraryError.missingRecord }
+        var next = library
+        next.events.removeAll { $0.id == id }
+        try save(next)
+        return next
+    }
+
+    func deletingMemory(_ id: UUID, in library: HourLibrary) throws -> HourLibrary {
+        guard let old = library.memories.first(where: { $0.id == id }) else { throw LibraryError.missingRecord }
+        var next = library
+        next.memories.removeAll { $0.id == id }
+        try save(next)
+        // Delete only after the new archive is safely written.
+        if let photo = photoURL(for: old) { try? FileManager.default.removeItem(at: photo) }
+        return next
+    }
+
     func seed(_ sample: HourLibrary, photo: Data) throws -> HourLibrary {
         guard try load() == nil else { throw LibraryError.duplicateID }
         guard !photo.isEmpty, photo.count <= Self.maximumPhotoBytes else { throw LibraryError.invalidPhoto }

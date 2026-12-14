@@ -139,4 +139,40 @@ final class LibraryStorageTests: XCTestCase {
         try Data([1]).write(to: disk.directory)
         XCTAssertThrowsError(try disk.save(HourLibrary()))
     }
+
+    func testExtendedEventDetailsSurviveRelaunch() throws {
+        let disk = storage()
+        let event = HourEvent(title: "予定", start: Date(), end: Date().addingTimeInterval(3600), allDay: false,
+                              note: "詳細", place: "公園", tag: 2, recurrence: EventRecurrence(kind: .weekly))
+        let library = try disk.savingEvent(event, editing: false, in: HourLibrary())
+        XCTAssertEqual(try disk.load(), library)
+    }
+
+    func testDeletionPreservesOtherRecordsAndRemovesOnlyOwnedPhoto() throws {
+        let disk = storage()
+        var library = try disk.seed(SampleData.library(), photo: photo)
+        let removed = library.memories[0], kept = library.memories[1]
+        let removedURL = try XCTUnwrap(disk.photoURL(for: removed))
+        let keptURL = try XCTUnwrap(disk.photoURL(for: kept))
+        library = try disk.deletingMemory(removed.id, in: library)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: removedURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: keptURL.path))
+        XCTAssertEqual(library.memories, [kept])
+        let event = library.events[0]
+        library = try disk.deletingEvent(event.id, in: library)
+        XCTAssertFalse(library.events.contains { $0.id == event.id })
+        XCTAssertEqual(try disk.load(), library)
+        XCTAssertThrowsError(try disk.deletingMemory(removed.id, in: library))
+    }
+
+    func testFailedMemoryDeletionKeepsPhoto() throws {
+        let disk = storage()
+        let library = try disk.seed(SampleData.library(), photo: photo)
+        let entry = library.memories[0]
+        let oldURL = try XCTUnwrap(disk.photoURL(for: entry))
+        try FileManager.default.removeItem(at: disk.archiveURL)
+        try FileManager.default.createDirectory(at: disk.archiveURL, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try disk.deletingMemory(entry.id, in: library))
+        XCTAssertEqual(try Data(contentsOf: oldURL), photo)
+    }
 }
