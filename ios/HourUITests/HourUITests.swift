@@ -324,9 +324,11 @@ final class HourUITests: XCTestCase {
         // and preservation of every original character, independently of its position.
         let insertion = " 編集確認"
         input.typeText(insertion)
-        let expected = input.value as? String ?? ""
-        XCTAssertTrue(expected.contains(insertion))
-        XCTAssertEqual(expected.replacingOccurrences(of: insertion, with: ""), original)
+        let typed = input.value as? String ?? ""
+        XCTAssertTrue(typed.contains(insertion))
+        XCTAssertEqual(typed.replacingOccurrences(of: insertion, with: ""), original)
+        // MemoryEntry.validated trims leading/trailing whitespace on save.
+        let expected = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         revealInMemoryForm(app.buttons["saveMemory"], in: app)
         app.buttons["saveMemory"].tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 15))
