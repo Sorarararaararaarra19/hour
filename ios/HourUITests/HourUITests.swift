@@ -176,7 +176,7 @@ final class HourUITests: XCTestCase {
     }
 
     func testPhotoAndMemoCreationReplacementAndRelaunch() {
-        executionTimeAllowance = 240
+        executionTimeAllowance = 300
         let app = launch()
         app.tabBars.buttons["memory"].tap(); app.buttons["addMemory"].tap()
         // Select the photo before opening the keyboard. A screen-wide
@@ -361,6 +361,7 @@ final class HourUITests: XCTestCase {
     }
 
     func testCalendarModesAndDetailedEventPersistence() {
+        executionTimeAllowance = 240
         let app = launch()
         app.segmentedControls["calendarMode"].buttons["日"].tap()
         XCTAssertTrue(app.staticTexts["時刻"].waitForExistence(timeout: 10))

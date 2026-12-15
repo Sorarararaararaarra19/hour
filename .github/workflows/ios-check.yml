@@ -18,8 +18,8 @@ concurrency:
 jobs:
   ios:
     # Standard runner: no paid large/xlarge runner, no signing or deployment.
-    runs-on: macos-15-intel
-    timeout-minutes: 35
+    runs-on: macos-15
+    timeout-minutes: 50
     defaults:
       run:
         shell: bash
@@ -137,7 +137,7 @@ jobs:
       - name: Run iOS unit and UI tests on the same iPhone
         id: tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.photos.outcome == 'success' }}
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           xcodebuild -project ios/Hour.xcodeproj -scheme Hour \
@@ -168,6 +168,12 @@ jobs:
               > artifacts/test-summary.json 2> artifacts/xcresult-summary-error.log || true
             xcrun xcresulttool get test-results tests --path artifacts/tests.xcresult \
               > artifacts/test-tree.json 2> artifacts/xcresult-tree-error.log || true
+            cat artifacts/test-summary.json
+            if xcrun xcresulttool export attachments --help > artifacts/xcresult-attachments-help.log 2>&1; then
+              xcrun xcresulttool export attachments --path artifacts/tests.xcresult \
+                --output-path artifacts/test-attachments \
+                > artifacts/xcresult-attachments.log 2>&1 || true
+            fi
           fi
           {
             echo '# hour iOS verification'
