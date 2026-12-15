@@ -2,14 +2,14 @@ import SwiftUI
 import UIKit
 
 enum HourPreferences {
-    static var defaults: UserDefaults {
+    static let defaults: UserDefaults = {
         #if DEBUG
         if ProcessInfo.processInfo.environment["HOUR_UI_TESTING"] == "1" {
             return UserDefaults(suiteName: "hour.ui-test-preferences")!
         }
         #endif
         return .standard
-    }
+    }()
 }
 
 struct HourPalette {

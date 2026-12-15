@@ -92,13 +92,43 @@ final class HourUITests: XCTestCase {
     }
 
     private func photoAspect(in app: XCUIApplication, attachment name: String) -> CGFloat {
-        let photo = app.images["思い出の写真"]
+        let photo = memoryPhoto(in: app)
         XCTAssertTrue(photo.waitForExistence(timeout: 10))
         let attachment = XCTAttachment(screenshot: photo.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
         return photo.frame.width / photo.frame.height
+    }
+
+    private func memoryPhoto(in app: XCUIApplication) -> XCUIElement {
+        // The diary photo is now tappable for enlargement and can therefore
+        // be exposed as a button rather than an image by SwiftUI.
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "思い出の写真")).firstMatch
+    }
+
+    private func tapSwitch(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 10))
+        // A Form switch's accessible frame includes its label. Target the
+        // trailing thumb, not the middle of the entire row.
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    }
+
+    private func editorField(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        let form = app.collectionViews.firstMatch
+        for _ in 0..<12 {
+            // Lazy Form rows and multiline fields may change AX type as they
+            // appear. Re-resolve after each scroll, above the keyboard.
+            let field = app.textViews[identifier].exists ? app.textViews[identifier] : app.textFields[identifier]
+            let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY
+            if field.exists, field.isHittable, field.frame.minY > form.frame.minY + 60, field.frame.maxY < bottom - 8 {
+                return field
+            }
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.45))
+                .press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.12)))
+        }
+        XCTFail("Could not reveal field \(identifier): \(app.debugDescription)")
+        return app.textFields[identifier]
     }
 
     private func revealInMemoryForm(_ element: XCUIElement, in app: XCUIApplication) {
@@ -149,13 +179,13 @@ final class HourUITests: XCTestCase {
         executionTimeAllowance = 240
         let app = launch()
         app.tabBars.buttons["memory"].tap(); app.buttons["addMemory"].tap()
-        // Enter the short note before adding the large image, so that the
-        // editor is visible without relying on a keyboard-dismiss button.
+        // Select the photo before opening the keyboard. A screen-wide
+        // downward swipe can dismiss this sheet instead of the keyboard.
         let note = "架空の写真テスト"
+        selectFixturePhoto(0, in: app)
+        revealInMemoryForm(app.textViews["memoryNoteInput"], in: app)
         app.textViews["memoryNoteInput"].tap()
         app.textViews["memoryNoteInput"].typeText(note)
-        app.swipeDown()
-        selectFixturePhoto(0, in: app)
         revealInMemoryForm(app.buttons["saveMemory"], in: app)
         app.buttons["saveMemory"].tap()
         openMemory(note, in: app)
@@ -186,16 +216,16 @@ final class HourUITests: XCTestCase {
         let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 10)); record.tap()
         let note = app.staticTexts["memoryNote"].label
-        XCTAssertTrue(app.images["思い出の写真"].waitForExistence(timeout: 10))
+        XCTAssertTrue(memoryPhoto(in: app).waitForExistence(timeout: 10))
         app.buttons["editMemory"].tap()
         app.buttons["写真を外す"].tap()
         XCTAssertTrue(app.buttons["写真を選ぶ"].exists)
         app.swipeUp(); app.buttons["saveMemory"].tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["memoryNote"].label, note)
-        XCTAssertFalse(app.images["思い出の写真"].exists)
+        XCTAssertFalse(memoryPhoto(in: app).exists)
         relaunchMemory(note, in: app)
-        XCTAssertFalse(app.images["思い出の写真"].exists)
+        XCTAssertFalse(memoryPhoto(in: app).exists)
         XCTAssertFalse(app.staticTexts["写真を読み込めません"].exists)
     }
 
@@ -317,7 +347,9 @@ final class HourUITests: XCTestCase {
         let toggle = app.switches["darkMode"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         let before = toggle.value as? String
-        toggle.tap()
+        tapSwitch(toggle)
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before ?? "0"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 10), .completed)
         let after = toggle.value as? String
         XCTAssertNotEqual(after, before)
         app.terminate()
@@ -338,15 +370,11 @@ final class HourUITests: XCTestCase {
         app.buttons["addEvent"].tap()
         app.segmentedControls.buttons["詳細入力"].tap()
         app.textFields["eventTitle"].tap(); app.textFields["eventTitle"].typeText("架空の詳細予定")
-        app.switches["終日"].tap()
+        tapSwitch(app.switches["終日"])
+        let allDay = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: app.switches["終日"])
+        XCTAssertEqual(XCTWaiter.wait(for: [allDay], timeout: 10), .completed)
         for (identifier, value) in [("eventPlace", "架空の公園"), ("eventNote", "詳細の保存テスト")] {
-            let field = app.textFields[identifier].exists ? app.textFields[identifier] : app.textViews[identifier]
-            let form = app.collectionViews.firstMatch
-            for _ in 0..<10 {
-                if field.exists && field.isHittable && field.frame.maxY < (app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY) { break }
-                form.swipeUp()
-            }
-            XCTAssertTrue(field.exists && field.isHittable)
+            let field = editorField(identifier, in: app)
             field.tap(); field.typeText(value)
         }
         app.buttons["saveEvent"].tap()
