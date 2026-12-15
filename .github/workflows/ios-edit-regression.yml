@@ -52,7 +52,9 @@ jobs:
                       choices.append((version, device['name'], runtime, device))
           if not choices:
               raise SystemExit('No installed compatible iOS 27 iPhone simulator; nothing will be downloaded')
-          version, name, runtime, device = sorted(choices, key=lambda x: (x[0], x[1]), reverse=True)[0]
+          # Prefer installed 27.0, closest to the reported physical iOS 27.0.1.
+          closest = min(choice[0] for choice in choices)
+          version, name, runtime, device = sorted((c for c in choices if c[0] == closest), key=lambda x: x[1], reverse=True)[0]
           with open(os.environ['GITHUB_ENV'], 'a') as out:
               out.write('DEVELOPER_DIR=' + developer + '\nSIMULATOR_UDID=' + device['udid'] + '\n')
           evidence = {'name': name, 'runtime': runtime, 'sdk': sdk, 'developer': developer, 'udid': device['udid']}

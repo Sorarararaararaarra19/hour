@@ -253,6 +253,24 @@ final class HourUITests: XCTestCase {
         relaunchMemory(note, in: app)
         XCTAssertFalse(memoryPhoto(in: app).exists)
         XCTAssertFalse(app.staticTexts["写真を読み込めません"].exists)
+        // Match the reported path: an existing record whose photo was
+        // removed in an earlier session, then edit its text at large size.
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        relaunchMemory(note, in: app)
+        app.buttons["editMemory"].tap()
+        let input = app.textViews["memoryNoteInput"]
+        revealInMemoryForm(input, in: app)
+        XCTAssertEqual(input.value as? String, note)
+        input.tap(); input.typeText("メモ編集確認")
+        let edited = input.value as? String ?? ""
+        XCTAssertEqual(edited.replacingOccurrences(of: "メモ編集確認", with: ""), note)
+        let expected = edited.trimmingCharacters(in: .whitespacesAndNewlines)
+        revealInMemoryForm(app.buttons["saveMemory"], in: app)
+        app.buttons["saveMemory"].tap()
+        XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.staticTexts["memoryNote"].label, expected)
+        relaunchMemory(expected, in: app)
+        XCTAssertFalse(memoryPhoto(in: app).exists)
     }
 
     func testTabsSampleDiaryAndPlannedSettings() {
