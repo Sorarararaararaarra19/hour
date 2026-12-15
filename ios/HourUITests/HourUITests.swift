@@ -303,6 +303,39 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[expectedTitle].waitForExistence(timeout: 10))
     }
 
+    func testExistingPhotoMemoryEditAtAccessibilitySize() {
+        executionTimeAllowance = 240
+        let app = launch()
+        app.terminate()
+        app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        app.tabBars.buttons["memory"].tap()
+        let original = "架空のサンプル日記。\n今日は新しい予定を立てた日。"
+        openMemory(original, in: app)
+        XCTAssertTrue(memoryPhoto(in: app).waitForExistence(timeout: 10))
+        app.buttons["editMemory"].tap()
+        XCTAssertTrue(app.navigationBars["記録を編集"].waitForExistence(timeout: 15))
+        let input = app.textViews["memoryNoteInput"]
+        revealInMemoryForm(input, in: app)
+        XCTAssertEqual(input.value as? String, original)
+        input.tap()
+        // A tap may insert anywhere in multiline text. Verify the insertion
+        // and preservation of every original character, independently of its position.
+        let insertion = " 編集確認"
+        input.typeText(insertion)
+        let expected = input.value as? String ?? ""
+        XCTAssertTrue(expected.contains(insertion))
+        XCTAssertEqual(expected.replacingOccurrences(of: insertion, with: ""), original)
+        revealInMemoryForm(app.buttons["saveMemory"], in: app)
+        app.buttons["saveMemory"].tap()
+        XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.staticTexts["memoryNote"].label, expected)
+        XCTAssertTrue(memoryPhoto(in: app).exists)
+        relaunchMemory(expected, in: app)
+        XCTAssertTrue(memoryPhoto(in: app).waitForExistence(timeout: 10))
+    }
+
     func testMemoCreationAndEdit() {
         let app = launch()
         app.tabBars.buttons["memory"].tap(); app.buttons["addMemory"].tap()
