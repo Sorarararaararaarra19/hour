@@ -1,4 +1,4 @@
-name: hour memory editing regression on iOS 26
+name: hour memory editing regression on iOS 27
 
 on:
   push:
@@ -15,13 +15,13 @@ concurrency:
 
 jobs:
   editing:
-    runs-on: macos-15-intel
+    runs-on: xcode-27
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Select installed Xcode 26 and compatible iPhone
+      - name: Select installed Xcode 27 and compatible iPhone
         timeout-minutes: 8
         run: |
           set -euo pipefail
@@ -31,10 +31,10 @@ jobs:
           candidates = []
           for app in pathlib.Path('/Applications').glob('Xcode*.app'):
               match = re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app', app.name)
-              if match and int(match[1].split('.')[0]) == 26:
+              if match and int(match[1].split('.')[0]) == 27:
                   candidates.append((tuple(map(int, match[1].split('.'))), str((app / 'Contents/Developer').resolve())))
           if not candidates:
-              raise SystemExit('No installed stable Xcode 26; nothing will be downloaded')
+              raise SystemExit('No installed stable Xcode 27; nothing will be downloaded')
           developer = max(candidates)[1]
           os.environ['DEVELOPER_DIR'] = developer
           sdk = subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], text=True).strip()
@@ -45,13 +45,13 @@ jobs:
               if not match:
                   continue
               version = tuple(map(int, match[1].split('-')))
-              if version[0] != 26 or version > tuple(map(int, sdk.split('.'))):
+              if version[0] != 27 or version > tuple(map(int, sdk.split('.'))):
                   continue
               for device in rows:
                   if device.get('isAvailable') and device['name'].startswith('iPhone'):
                       choices.append((version, device['name'], runtime, device))
           if not choices:
-              raise SystemExit('No installed compatible iOS 26 iPhone simulator; nothing will be downloaded')
+              raise SystemExit('No installed compatible iOS 27 iPhone simulator; nothing will be downloaded')
           version, name, runtime, device = sorted(choices, key=lambda x: (x[0], x[1]), reverse=True)[0]
           with open(os.environ['GITHUB_ENV'], 'a') as out:
               out.write('DEVELOPER_DIR=' + developer + '\nSIMULATOR_UDID=' + device['udid'] + '\n')
@@ -101,6 +101,6 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: ${{ always() }}
         with:
-          name: hour-ios26-edit-evidence
+          name: hour-ios27-edit-evidence
           path: artifacts/
           retention-days: 3
