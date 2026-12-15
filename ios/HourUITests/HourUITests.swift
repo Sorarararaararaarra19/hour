@@ -154,6 +154,32 @@ final class HourUITests: XCTestCase {
         XCTFail("Could not reveal the memory form control. \(app.debugDescription)")
     }
 
+    func testLegacyEventOpensEditsAndPersistsAfterRelaunch() {
+        // SampleData events have only the original v1 fields. Seeding writes
+        // them to disk without allDay/note/place/tag/recurrence, then this
+        // relaunch reads the archive before opening the editor.
+        let app = launch()
+        app.terminate()
+        app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
+        app.launch()
+        let oldTitle = "サンプル：公園を散歩"
+        let row = app.buttons.containing(.staticText, identifier: oldTitle).firstMatch
+        revealEvent(row, in: app)
+        row.staticTexts[oldTitle].tap()
+        XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.textFields["eventTitle"].value as? String, oldTitle)
+        append(" 編集済み", to: app.textFields["eventTitle"], expected: oldTitle + " 編集済み")
+        app.buttons["saveEvent"].tap()
+        app.terminate(); app.launch()
+        let edited = app.buttons.containing(.staticText, identifier: oldTitle + " 編集済み").firstMatch
+        revealEvent(edited, in: app)
+        edited.staticTexts[oldTitle + " 編集済み"].tap()
+        XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.textFields["eventTitle"].value as? String, oldTitle + " 編集済み")
+        app.buttons["キャンセル"].tap()
+        XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
+    }
+
     func testQuickInputTransfersToDetailsAndSaves() {
         let app = launch()
         let tomorrow = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: Date())!
