@@ -21,3 +21,7 @@
 `hour-apple-authentication` と `hour-apple-delivery-evidence` に、秘密値を含めない結果だけ3日間保存します。IPAとarchiveは一時領域でのみ扱い、処理終了時に削除されます。
 
 参考: [AppleのJWTとscope](https://developer.apple.com/documentation/appstoreconnectapi/generating-tokens-for-api-requests)、[Appleのaltool](https://help.apple.com/asc/appsaltool/en.lproj/static.html)。
+
+## 2026-12-15 の更新準備
+
+利用者の承認により、検証コミット 9e61e4c3f5875141b1d1c062d9950c1d4a5704af と同一のアプリコードを次のTestFlightビルドへ送信します。検証は単体31件・UI9件、失敗0・スキップ0。この更新はアップロード実行を開始するための文書変更のみです。mainへのマージやApp Store公開は含みません。
