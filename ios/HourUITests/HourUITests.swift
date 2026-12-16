@@ -221,10 +221,15 @@ final class HourUITests: XCTestCase {
         let fixture = app.images.matching(NSPredicate(format: "identifier == %@ AND (label CONTAINS %@ OR label CONTAINS %@)",
                                                       "PXGGridLayout-Info", "January 02, 2001", "2001年1月2日")).firstMatch
         XCTAssertTrue(fixture.waitForExistence(timeout: 60), app.debugDescription)
-        let cancels = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "キャンセル"]))
-        guard let cancel = cancels.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
-            return XCTFail("Photo picker cancellation must be available: \(app.debugDescription)")
-        }
+        // The photo grid can enter AX before the navigation bar is hittable.
+        // Resolve the picker's stable Cancel identifier, not a one-time list
+        // of hittable buttons while the presentation animation is running.
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), app.debugDescription)
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            cancel.exists && cancel.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
         cancel.tap()
         revealInMemoryForm(input, in: app)
         XCTAssertEqual(input.value as? String, note)
