@@ -1,0 +1,195 @@
+import XCTest
+#if SWIFT_PACKAGE
+@testable import HourCore
+#else
+@testable import Hour
+import UIKit
+import SwiftUI
+#endif
+
+final class HourCoreTests: XCTestCase {
+    private let calendar = MonthCalendar.gregorian(timeZone: TimeZone(identifier: "Asia/Tokyo")!)
+
+    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+    }
+
+    func testRequestedQuickInput() throws {
+        let event = try QuickEventParser.parse("明日11–13時 ランチ", now: date(2026, 12, 13, 23, 59), calendar: calendar)
+        XCTAssertEqual(event.title, "ランチ")
+        XCTAssertEqual(event.start, date(2026, 12, 14, 11))
+        XCTAssertEqual(event.end, date(2026, 12, 14, 13))
+    }
+
+    func testRelativeDayCrossesYear() throws {
+        let event = try QuickEventParser.parse("明日11-13時 ランチ", now: date(2026, 12, 31), calendar: calendar)
+        XCTAssertEqual(event.start, date(2027, 1, 1, 11))
+    }
+
+    func testFullWidthAndMinutes() throws {
+        let event = try QuickEventParser.parse("明後日 １１：３０～１３：４５時 ランチ", now: date(2028, 2, 27), calendar: calendar)
+        XCTAssertEqual(event.start, date(2028, 2, 29, 11, 30))
+        XCTAssertEqual(event.end, date(2028, 2, 29, 13, 45))
+    }
+
+    func testSeparators() throws {
+        for separator in ["-", "–", "—", "−", "ー", "~", "〜", "～"] {
+            let event = try QuickEventParser.parse("今日9時\(separator)10時 散歩", now: date(2026, 12, 13), calendar: calendar)
+            XCTAssertEqual(event.start, date(2026, 12, 13, 9))
+        }
+    }
+
+    func testRejectsInvalidQuickInputs() {
+        for input in ["", "明日11–13時", "明日24–25時 ランチ", "明日13–11時 ランチ",
+                      "明日11–11時 ランチ", "明日11:60–13時 ランチ", "来週11–13時 ランチ",
+                      "明日11–13時 " + String(repeating: "あ", count: 101)] {
+            XCTAssertThrowsError(try QuickEventParser.parse(input, now: date(2026, 12, 13), calendar: calendar), input)
+        }
+    }
+
+    func testMonthSundayStartAndLeapDay() {
+        let days = MonthCalendar.days(in: date(2028, 2, 15), calendar: calendar)
+        XCTAssertEqual(days.count, 35)
+        XCTAssertEqual(days.first, date(2028, 1, 30))
+        XCTAssertEqual(days.last, date(2028, 3, 4))
+        XCTAssertTrue(days.contains(date(2028, 2, 29)))
+    }
+
+    func testSixWeekMonthAndFourWeekMonth() {
+        XCTAssertEqual(MonthCalendar.days(in: date(2026, 8, 1), calendar: calendar).count, 42)
+        XCTAssertEqual(MonthCalendar.days(in: date(2026, 2, 1), calendar: calendar).count, 28)
+    }
+
+    func testDSTUsesCalendarDays() throws {
+        let la = MonthCalendar.gregorian(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
+        let now = la.date(from: DateComponents(year: 2026, month: 3, day: 7, hour: 23))!
+        let event = try QuickEventParser.parse("明日11–13時 ランチ", now: now, calendar: la)
+        XCTAssertEqual(la.component(.day, from: event.start), 8)
+        XCTAssertEqual(la.component(.hour, from: event.start), 11)
+    }
+
+    func testCrossDayEventExcludesMidnightEnd() {
+        let event = HourEvent(title: "予定", start: date(2026, 12, 13, 23), end: date(2026, 12, 15))
+        XCTAssertTrue(event.occurs(on: date(2026, 12, 13), calendar: calendar))
+        XCTAssertTrue(event.occurs(on: date(2026, 12, 14), calendar: calendar))
+        XCTAssertFalse(event.occurs(on: date(2026, 12, 15), calendar: calendar))
+    }
+
+    func testDetailedEventValidation() throws {
+        let event = HourEvent(title: "  ランチ  ", start: date(2026, 12, 13, 11), end: date(2026, 12, 13, 13))
+        XCTAssertEqual(try event.validated().title, "ランチ")
+        XCTAssertThrowsError(try HourEvent(title: " ", start: event.start, end: event.end).validated())
+        XCTAssertThrowsError(try HourEvent(title: "予定", start: event.end, end: event.start).validated())
+    }
+
+    func testOldEventJSONRemainsReadable() throws {
+        let start = date(2026, 12, 14, 11), end = date(2026, 12, 14, 13)
+        let object: [String: Any] = ["id": UUID().uuidString, "title": "既存の予定",
+                                     "start": start.timeIntervalSinceReferenceDate, "end": end.timeIntervalSinceReferenceDate]
+        let event = try JSONDecoder().decode(HourEvent.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(try event.validated().title, "既存の予定")
+        XCTAssertNil(event.recurrence); XCTAssertNil(event.note); XCTAssertNil(event.allDay)
+        XCTAssertTrue(event.occurs(on: start, calendar: calendar))
+    }
+
+    func testMonthlyRepeatSkipsAbsentDateAndPreservesDetails() throws {
+        let event = HourEvent(title: "月末", start: date(2026, 1, 31, 11), end: date(2026, 1, 31, 13),
+                              note: "メモ", place: "公園", tag: 2, recurrence: EventRecurrence(kind: .monthly))
+        XCTAssertNil(event.occurrence(on: date(2026, 2, 28), calendar: calendar))
+        let occurrence = try XCTUnwrap(event.occurrence(on: date(2026, 3, 31), calendar: calendar))
+        XCTAssertEqual(occurrence.start, date(2026, 3, 31, 11))
+        XCTAssertEqual(occurrence.end, date(2026, 3, 31, 13))
+        XCTAssertEqual(occurrence.id, event.id); XCTAssertEqual(occurrence.note, "メモ"); XCTAssertEqual(occurrence.tag, 2)
+        XCTAssertNil(event.occurrence(on: date(2025, 12, 31), calendar: calendar))
+    }
+
+    func testCustomAndCrossDayRepeat() throws {
+        let event = HourEvent(title: "連日", start: date(2026, 12, 1, 23), end: date(2026, 12, 3),
+                              recurrence: EventRecurrence(kind: .custom, interval: 2, unit: .week))
+        XCTAssertTrue(event.occurs(on: date(2026, 12, 16), calendar: calendar))
+        XCTAssertFalse(event.occurs(on: date(2026, 12, 17), calendar: calendar))
+        XCTAssertFalse(event.occurs(on: date(2026, 12, 8), calendar: calendar))
+    }
+
+    func testRepeatKeepsWallClockAcrossDST() throws {
+        let la = MonthCalendar.gregorian(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
+        let first = la.date(from: DateComponents(year: 2026, month: 3, day: 7, hour: 11))!
+        let event = HourEvent(title: "毎日", start: first, end: la.date(byAdding: .hour, value: 2, to: first)!,
+                              recurrence: EventRecurrence(kind: .daily))
+        let next = la.date(from: DateComponents(year: 2026, month: 3, day: 8))!
+        let result = try XCTUnwrap(event.occurrence(on: next, calendar: la))
+        XCTAssertEqual(la.component(.hour, from: result.start), 11)
+        XCTAssertEqual(la.component(.hour, from: result.end), 13)
+    }
+
+    func testAllDayExcludesFollowingMidnightAndLeapBirthday() {
+        let event = HourEvent(title: "終日", start: date(2026, 12, 1), end: date(2026, 12, 2), allDay: true)
+        XCTAssertTrue(event.occurs(on: date(2026, 12, 1), calendar: calendar))
+        XCTAssertFalse(event.occurs(on: date(2026, 12, 2), calendar: calendar))
+        let birthday = Milestone(title: "誕生日", date: date(2024, 2, 29), birthday: true)
+        XCTAssertTrue(birthday.occurs(on: date(2027, 2, 28), calendar: calendar))
+        XCTAssertFalse(birthday.occurs(on: date(2028, 2, 28), calendar: calendar))
+        XCTAssertTrue(birthday.occurs(on: date(2028, 2, 29), calendar: calendar))
+        XCTAssertEqual(birthday.caption(on: date(2027, 2, 28), calendar: calendar), "🎂 誕生日 · 3歳")
+    }
+
+    func testInvalidRecurrenceAndDetailsRejected() {
+        var event = HourEvent(title: "予定", start: date(2026, 12, 1), end: date(2026, 12, 2), tag: 12)
+        XCTAssertThrowsError(try event.validated())
+        event.tag = nil; event.recurrence = EventRecurrence(kind: .custom, interval: 0)
+        XCTAssertThrowsError(try event.validated())
+        event.recurrence = nil; event.note = String(repeating: "あ", count: 3001)
+        XCTAssertThrowsError(try event.validated())
+    }
+
+}
+
+#if !SWIFT_PACKAGE
+final class MemoryInputTests: XCTestCase {
+    @MainActor func testOrdinaryUpdatesKeepExistingTextAndSelection() async {
+        let view = UITextView()
+        view.text = "以前のメモ🙂"
+        view.selectedRange = NSRange(location: 2, length: 1)
+        MemoryNoteInput.synchronizeText(view.text, in: view)
+        XCTAssertEqual(view.text, "以前のメモ🙂")
+        XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 1))
+        MemoryNoteInput.synchronizeText("変更", in: view)
+        XCTAssertEqual(view.text, "変更")
+        XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0))
+    }
+
+    @MainActor func testJapaneseCompositionIsNotOverwrittenByModelUpdate() async {
+        let view = UITextView()
+        view.text = "以前のメモ"
+        view.selectedRange = NSRange(location: (view.text as NSString).length, length: 0)
+        view.setMarkedText("にほん", selectedRange: NSRange(location: 3, length: 0))
+        XCTAssertNotNil(view.markedTextRange)
+        let composing = view.text
+        MemoryNoteInput.synchronizeText("以前のメモ", in: view)
+        XCTAssertEqual(view.text, composing)
+        XCTAssertNotNil(view.markedTextRange)
+        view.unmarkText()
+        MemoryNoteInput.synchronizeText("以前のメモ日本", in: view)
+        XCTAssertEqual(view.text, "以前のメモ日本")
+    }
+
+    @MainActor func testDelegatePublishesVisibleTextWithoutTrimmingOrReloading() async {
+        var value = "  以前のメモ🙂\n"
+        var focused = false
+        let input = MemoryNoteInput(text: Binding(get: { value }, set: { value = $0 }),
+                                    focused: Binding(get: { focused }, set: { focused = $0 }),
+                                    textColor: .label, fontDesign: "標準")
+        let coordinator = input.makeCoordinator()
+        let view = UITextView()
+        view.text = value + "追記"
+        view.selectedRange = NSRange(location: 2, length: 0)
+        coordinator.textViewDidBeginEditing(view)
+        XCTAssertTrue(focused)
+        coordinator.textViewDidChange(view)
+        XCTAssertEqual(value, "  以前のメモ🙂\n追記")
+        XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0))
+        coordinator.textViewDidEndEditing(view)
+        XCTAssertFalse(focused)
+    }
+}
+#endif

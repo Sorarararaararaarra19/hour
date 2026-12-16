@@ -1,0 +1,101 @@
+import Foundation
+
+struct HourEvent: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var title: String
+    var start: Date
+    var end: Date
+    // Optional additions keep the original v1 archive readable without
+    // replacing or re-seeding any existing events or photos.
+    var allDay: Bool? = nil
+    var note: String? = nil
+    var place: String? = nil
+    var tag: Int? = nil
+    var recurrence: EventRecurrence? = nil
+
+    func validated() throws -> HourEvent {
+        var result = self
+        result.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.title.isEmpty, result.title.count <= 100 else {
+            throw HourError.invalidTitle
+        }
+        guard end > start else { throw HourError.invalidRange }
+        guard (note?.count ?? 0) <= 3000, (place?.count ?? 0) <= 150,
+              tag == nil || (0..<12).contains(tag!),
+              recurrence == nil || recurrence!.isValid else { throw HourError.invalidDetails }
+        return result
+    }
+
+    func occurs(on day: Date, calendar: Calendar) -> Bool {
+        occurrence(on: day, calendar: calendar) != nil
+    }
+
+    func occurrence(on day: Date, calendar: Calendar) -> HourEvent? {
+        guard let interval = calendar.dateInterval(of: .day, for: day) else { return nil }
+        guard let rule = recurrence, rule.kind != .none, rule.isValid else {
+            return start < interval.end && end > interval.start ? self : nil
+        }
+        guard interval.end > start else { return nil }
+        let (unit, step) = rule.step
+        let first = calendar.startOfDay(for: start)
+        let durationDays = calendar.dateComponents([.day], from: first, to: calendar.startOfDay(for: end)).day ?? 0
+        let earliest = calendar.date(byAdding: .day, value: -durationDays - 1, to: interval.start)!
+        let lower = max(0, (calendar.dateComponents([unit], from: first, to: earliest).value(for: unit) ?? 0) / step - 1)
+        let upper = max(0, (calendar.dateComponents([unit], from: first, to: interval.start).value(for: unit) ?? 0) / step + 1)
+        for index in (lower...upper).reversed() {
+            guard let date = calendar.date(byAdding: unit, value: index * step, to: start) else { continue }
+            // As in the Web version, monthly/yearly rules skip absent dates.
+            if (unit == .month || unit == .year), calendar.component(.day, from: date) != calendar.component(.day, from: start) { continue }
+            if unit == .year, calendar.component(.month, from: date) != calendar.component(.month, from: start) { continue }
+            let clock = calendar.dateComponents([.hour, .minute, .second], from: end)
+            guard let endDay = calendar.date(byAdding: .day, value: durationDays, to: calendar.startOfDay(for: date)),
+                  let finish = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: clock.second ?? 0, of: endDay) else { continue }
+            if date < interval.end, finish > interval.start {
+                var result = self; result.start = date; result.end = finish; return result
+            }
+        }
+        return nil
+    }
+}
+
+struct EventRecurrence: Codable, Equatable {
+    enum Kind: String, Codable, CaseIterable {
+        case none = "繰り返さない", daily = "毎日", weekly = "毎週", biweekly = "隔週", monthly = "毎月", yearly = "毎年", custom = "カスタム"
+    }
+    enum Unit: String, Codable, CaseIterable { case day = "日", week = "週", month = "月", year = "年" }
+    var kind = Kind.none
+    var interval = 1
+    var unit = Unit.week
+    var isValid: Bool { (1...999).contains(interval) }
+    var step: (Calendar.Component, Int) {
+        switch kind {
+        case .none, .daily: return (.day, 1)
+        case .weekly: return (.day, 7)
+        case .biweekly: return (.day, 14)
+        case .monthly: return (.month, 1)
+        case .yearly: return (.year, 1)
+        case .custom:
+            switch unit {
+            case .day: return (.day, interval)
+            case .week: return (.day, interval * 7)
+            case .month: return (.month, interval)
+            case .year: return (.year, interval)
+            }
+        }
+    }
+}
+
+enum HourError: LocalizedError {
+    case invalidTitle, invalidRange, invalidQuickInput, invalidTime, unreadableStorage, invalidDetails
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidTitle: return "予定名を1〜100文字で入力してください。"
+        case .invalidRange: return "終了は開始より後にしてください。"
+        case .invalidDetails: return "メモ・場所・タグ・繰り返しの入力内容を確認してください。"
+        case .invalidQuickInput: return "「明日11–13時 ランチ」の形式で入力してください。今日・明日・明後日に対応しています。"
+        case .invalidTime: return "0〜23時、0〜59分の時刻を入力してください。同日の終了は開始より後にしてください。"
+        case .unreadableStorage: return "保存データを読み込めませんでした。データを保護するため新しい保存を停止しています。アプリを再起動して確認してください。"
+        }
+    }
+}

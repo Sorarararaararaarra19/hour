@@ -1,0 +1,68 @@
+name: hour Apple authentication and approved TestFlight upload
+
+on:
+  push:
+    branches: [codex/hour-ios-local-memory]
+    paths:
+      - '.github/workflows/ios-testflight.yml'
+      - 'ci/ios-upload/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hour-testflight-intel-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apple-authentication:
+    if: ${{ github.repository == 'Sorarararaararaarra19/hour' && github.ref == 'refs/heads/codex/hour-ios-local-memory' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check approval guards and Apple token encoding
+        run: python3 -m unittest discover -s ci/ios-upload -p 'test_*.py' -v
+      - name: Read hour app record using a short-lived read-only token
+        env:
+          HOUR_ASC_PRIVATE_KEY_BASE64: ${{ secrets.HOUR_ASC_PRIVATE_KEY_BASE64 }}
+        run: python3 ci/ios-upload/upload.py --mode preflight
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() }}
+        with:
+          name: hour-apple-authentication
+          path: artifacts/apple-auth/
+          retention-days: 3
+          if-no-files-found: warn
+
+  approved-upload:
+    needs: apple-authentication
+    if: ${{ vars.HOUR_TESTFLIGHT_APPROVED_SHA == github.sha && github.repository == 'Sorarararaararaarra19/hour' && github.ref == 'refs/heads/codex/hour-ios-local-memory' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build, validate and deliver only this approved commit to Apple
+        env:
+          HOUR_TESTFLIGHT_APPROVED_SHA: ${{ vars.HOUR_TESTFLIGHT_APPROVED_SHA }}
+          HOUR_TEAM_ID: ${{ vars.HOUR_TEAM_ID }}
+          HOUR_BUNDLE_ID: ${{ vars.HOUR_BUNDLE_ID }}
+          HOUR_CERTIFICATE_P12_BASE64: ${{ secrets.HOUR_CERTIFICATE_P12_BASE64 }}
+          HOUR_P12_PASSWORD: ${{ secrets.HOUR_P12_PASSWORD }}
+          HOUR_APPSTORE_PROFILE_BASE64: ${{ secrets.HOUR_APPSTORE_PROFILE_BASE64 }}
+          HOUR_ASC_PRIVATE_KEY_BASE64: ${{ secrets.HOUR_ASC_PRIVATE_KEY_BASE64 }}
+        run: python3 ci/ios-upload/upload.py --mode upload
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() }}
+        with:
+          name: hour-apple-delivery-evidence
+          path: |
+            artifacts/apple-upload/
+            artifacts/device-signed/
+          retention-days: 3
+          if-no-files-found: warn
