@@ -188,8 +188,12 @@ struct MemoryNoteInput: UIViewRepresentable {
         let design: UIFontDescriptor.SystemDesign = fontDesign == "丸ゴシック" ? .rounded : fontDesign == "明朝" ? .serif : fontDesign == "等幅" ? .monospaced : .default
         let base = UIFont.preferredFont(forTextStyle: .body)
         let font = UIFont(descriptor: base.fontDescriptor.withDesign(design) ?? base.fontDescriptor, size: 0)
-        if view.markedTextRange == nil, view.font != font { view.font = font }
-        view.textColor = textColor
+        if view.markedTextRange == nil {
+            if view.font != font { view.font = font }
+            if view.textColor?.resolvedColor(with: view.traitCollection) != textColor.resolvedColor(with: view.traitCollection) {
+                view.textColor = textColor
+            }
+        }
         if !focused, view.isFirstResponder { view.resignFirstResponder() }
     }
 
