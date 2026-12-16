@@ -68,7 +68,13 @@ jobs:
           sw_vers | tee artifacts/macos.log
           git rev-parse HEAD | tee artifacts/commit.txt
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-      - name: Reproduce existing photo memory and text memory editing
+      - name: Import artificial photo picker fixtures
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          swift ios/Scripts/prepare-photo-fixtures.swift "$RUNNER_TEMP/hour-edit-fixtures"
+          xcrun simctl addmedia "$SIMULATOR_UDID" "$RUNNER_TEMP/hour-edit-fixtures/garden.jpg" "$RUNNER_TEMP/hour-edit-fixtures/icon.jpg"
+      - name: Test text editing, photo picker selection and cancellation
         timeout-minutes: 24
         run: |
           set -euo pipefail
@@ -77,10 +83,13 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/hour-edit-derived" \
             -resultBundlePath artifacts/edit-tests.xcresult \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240 \
+            -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 360 \
+            -only-testing:HourTests/MemoryInputTests \
             -only-testing:HourUITests/HourUITests/testExistingPhotoMemoryEditAtAccessibilitySize \
             -only-testing:HourUITests/HourUITests/testMemoCreationAndEdit \
             -only-testing:HourUITests/HourUITests/testPhotoRemovalKeepsMemoAfterRelaunch \
+            -only-testing:HourUITests/HourUITests/testPhotoAndMemoCreationReplacementAndRelaunch \
+            -only-testing:HourUITests/HourUITests/testPhotoPickerCancelPreservesTypedMemory \
             CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/edit-tests.log
       - name: Extract actual result and synthetic simulator crash reports
         if: ${{ always() }}

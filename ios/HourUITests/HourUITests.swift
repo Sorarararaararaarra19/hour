@@ -201,6 +201,40 @@ final class HourUITests: XCTestCase {
         assertDatePicker(app.cells.containing(.staticText, identifier: "終了").datePickers.firstMatch, day: tomorrow, hour: 13)
     }
 
+    func testPhotoPickerCancelPreservesTypedMemory() {
+        executionTimeAllowance = 240
+        let app = launch()
+        app.tabBars.buttons["memory"].tap(); app.buttons["addMemory"].tap()
+        let note = "写真選択キャンセルの確認"
+        let input = app.textViews["memoryNoteInput"]
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        input.tap(); input.typeText(note)
+        XCTAssertTrue(app.buttons["finishMemoryNote"].waitForExistence(timeout: 10))
+        app.buttons["finishMemoryNote"].tap()
+        let form = app.collectionViews.firstMatch
+        for _ in 0..<5 {
+            if app.buttons["chooseMemoryPhoto"].isHittable { break }
+            form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.2))
+                .press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.6)))
+        }
+        app.buttons["chooseMemoryPhoto"].tap()
+        let fixture = app.images.matching(NSPredicate(format: "identifier == %@ AND (label CONTAINS %@ OR label CONTAINS %@)",
+                                                      "PXGGridLayout-Info", "January 02, 2001", "2001年1月2日")).firstMatch
+        XCTAssertTrue(fixture.waitForExistence(timeout: 60), app.debugDescription)
+        let cancels = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "キャンセル"]))
+        guard let cancel = cancels.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
+            return XCTFail("Photo picker cancellation must be available: \(app.debugDescription)")
+        }
+        cancel.tap()
+        revealInMemoryForm(input, in: app)
+        XCTAssertEqual(input.value as? String, note)
+        XCTAssertFalse(app.images["選択した写真"].exists)
+        revealInMemoryForm(app.buttons["saveMemory"], in: app)
+        app.buttons["saveMemory"].tap()
+        relaunchMemory(note, in: app)
+        XCTAssertFalse(memoryPhoto(in: app).exists)
+    }
+
     func testPhotoAndMemoCreationReplacementAndRelaunch() {
         executionTimeAllowance = 300
         let app = launch()

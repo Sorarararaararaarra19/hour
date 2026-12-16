@@ -3,6 +3,8 @@ import XCTest
 @testable import HourCore
 #else
 @testable import Hour
+import UIKit
+import SwiftUI
 #endif
 
 final class HourCoreTests: XCTestCase {
@@ -141,3 +143,53 @@ final class HourCoreTests: XCTestCase {
     }
 
 }
+
+#if !SWIFT_PACKAGE
+final class MemoryInputTests: XCTestCase {
+    @MainActor func testOrdinaryUpdatesKeepExistingTextAndSelection() async {
+        let view = UITextView()
+        view.text = "以前のメモ🙂"
+        view.selectedRange = NSRange(location: 2, length: 1)
+        MemoryNoteInput.synchronizeText(view.text, in: view)
+        XCTAssertEqual(view.text, "以前のメモ🙂")
+        XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 1))
+        MemoryNoteInput.synchronizeText("変更", in: view)
+        XCTAssertEqual(view.text, "変更")
+        XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0))
+    }
+
+    @MainActor func testJapaneseCompositionIsNotOverwrittenByModelUpdate() async {
+        let view = UITextView()
+        view.text = "以前のメモ"
+        view.selectedRange = NSRange(location: (view.text as NSString).length, length: 0)
+        view.setMarkedText("にほん", selectedRange: NSRange(location: 3, length: 0))
+        XCTAssertNotNil(view.markedTextRange)
+        let composing = view.text
+        MemoryNoteInput.synchronizeText("以前のメモ", in: view)
+        XCTAssertEqual(view.text, composing)
+        XCTAssertNotNil(view.markedTextRange)
+        view.unmarkText()
+        MemoryNoteInput.synchronizeText("以前のメモ日本", in: view)
+        XCTAssertEqual(view.text, "以前のメモ日本")
+    }
+
+    @MainActor func testDelegatePublishesVisibleTextWithoutTrimmingOrReloading() async {
+        var value = "  以前のメモ🙂\n"
+        var focused = false
+        let input = MemoryNoteInput(text: Binding(get: { value }, set: { value = $0 }),
+                                    focused: Binding(get: { focused }, set: { focused = $0 }),
+                                    textColor: .label, fontDesign: "標準")
+        let coordinator = input.makeCoordinator()
+        let view = UITextView()
+        view.text = value + "追記"
+        view.selectedRange = NSRange(location: 2, length: 0)
+        coordinator.textViewDidBeginEditing(view)
+        XCTAssertTrue(focused)
+        coordinator.textViewDidChange(view)
+        XCTAssertEqual(value, "  以前のメモ🙂\n追記")
+        XCTAssertEqual(view.selectedRange, NSRange(location: 2, length: 0))
+        coordinator.textViewDidEndEditing(view)
+        XCTAssertFalse(focused)
+    }
+}
+#endif
