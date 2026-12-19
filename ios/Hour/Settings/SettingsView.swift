@@ -1,7 +1,9 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
     @AppStorage("hour.theme", store: HourPreferences.defaults) private var themeIndex = 0
     @AppStorage("hour.dark", store: HourPreferences.defaults) private var dark = false
     @AppStorage("hour.font", store: HourPreferences.defaults) private var font = "標準"
@@ -9,67 +11,87 @@ struct SettingsView: View {
     @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
     @AppStorage("hour.groupName", store: HourPreferences.defaults) private var groupName = "わたしたち"
     @AppStorage("hour.memberName", store: HourPreferences.defaults) private var memberName = "自分"
-    private let planned = ["アカウント", "招待", "端末間同期", "写真のバックアップ・復元", "外部カレンダー連携", "ウィジェット"]
+    @AppStorage("hour.tags", store: HourPreferences.defaults) private var tags = ""
+    @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestones = ""
+    @State private var icon: HourAppIcon = .standard
+
+    private var themeName: String {
+        let themes = HourPalette.themes
+        return themes[themes.indices.contains(themeIndex) ? themeIndex : 0].0
+    }
+
+    private var tagCount: Int { EventTag.decode(tags).filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("外観") {
-                    NavigationLink("カラーテーマ") {
-                        Form {
-                            Picker("カラーテーマ", selection: $themeIndex) {
-                                ForEach(HourPalette.themes.indices, id: \.self) { index in
-                                    Label {
-                                        Text(HourPalette.themes[index].0)
-                                    } icon: { Circle().fill(HourPalette(index: index).green).frame(width: 16, height: 16) }.tag(index)
-                                }
-                            }.pickerStyle(.inline)
-                        }.navigationTitle("カラーテーマ")
+                    NavigationLink {
+                        IconSettingsView(applied: $icon)
+                    } label: {
+                        LabeledContent("アプリアイコン") {
+                            HStack(spacing: 6) {
+                                Image(icon.previewName).resizable().frame(width: 25, height: 25)
+                                    .clipShape(RoundedRectangle(cornerRadius: 5)).accessibilityHidden(true)
+                                Text(icon.label)
+                            }
+                        }
                     }
+                    NavigationLink {
+                        FontSettingsView(selection: $font)
+                    } label: {
+                        LabeledContent("フォント", value: typography.label)
+                    }.accessibilityIdentifier("fontSetting")
+                    plannedSetting("ウィジェット", detail: "ホーム画面で今日の予定や次の記念日を確認できます。")
+                    NavigationLink {
+                        ThemeSettingsView(selection: $themeIndex)
+                    } label: {
+                        LabeledContent("カラーテーマ") {
+                            HStack(spacing: 6) {
+                                Circle().fill(theme.green).frame(width: 12, height: 12).accessibilityHidden(true)
+                                Text(themeName)
+                            }
+                        }
+                    }.accessibilityIdentifier("themeSetting")
                     Toggle("ダークモード", isOn: $dark).accessibilityIdentifier("darkMode")
-                    Picker("フォント", selection: $font) {
-                        ForEach(["標準", "丸ゴシック", "明朝", "等幅"], id: \.self) { Text($0) }
-                    }
-                    Text("iOSのシステムフォントを使用します。Web版の配信フォントとは異なります。")
-                        .font(.caption).foregroundStyle(theme.muted)
-                    NavigationLink("アプリアイコン") {
-                        VStack(spacing: 20) {
-                            Image(systemName: "calendar").font(.system(size: 64))
-                            Text("現在は標準アイコンです。ホーム画面のアイコン変更は対応予定です。")
-                        }.padding().navigationTitle("アプリアイコン")
-                    }
-                }
+                }.listRowBackground(theme.white)
                 Section("memory") {
                     Picker("表示レイアウト", selection: $memoryLayout) {
                         Text("左右交互（標準）").tag("alternate")
                         Text("コンパクト一覧").tag("compact")
                     }.accessibilityIdentifier("memoryLayout")
-                }
+                    plannedSetting("写真のバックアップ", detail: "memoryに登録した写真を保存先にバックアップします。")
+                    plannedSetting("機種変更時の復元", detail: "新しい端末で保存済みの写真と記録を復元します。")
+                }.listRowBackground(theme.white)
                 Section("カレンダー") {
-                    NavigationLink("記念日・誕生日") { MilestoneSettingsView() }
-                    Toggle("休日の色をテーマカラーに合わせる", isOn: $holidayTheme)
-                    NavigationLink("予定のタグ") { TagSettingsView() }
-                }
-                Section("グループ") {
-                    TextField("グループ名", text: $groupName).accessibilityIdentifier("groupName")
-                        .onChange(of: groupName) { _, value in if value.count > 40 { groupName = String(value.prefix(40)) } }
-                    TextField("自分の名前", text: $memberName)
-                        .onChange(of: memberName) { _, value in if value.count > 24 { memberName = String(value.prefix(24)) } }
-                    Text("名前はこの端末内だけで使われます。メンバー追加と複数グループの管理は対応予定です。")
-                        .font(.caption).foregroundStyle(theme.muted)
-                }
-                Section("対応予定") {
-                    ForEach(planned, id: \.self) { item in
-                        NavigationLink {
-                            VStack(alignment: .leading, spacing: 16) {
-                                Text(item).font(.title2.bold())
-                                Text("対応予定です。現在の試作版では、予定・記録・写真をこの端末内に保存します。")
-                            }.padding().navigationTitle(item)
-                        } label: {
-                            HStack { Text(item); Spacer(); Text("対応予定").font(.caption).foregroundStyle(theme.muted) }
+                    NavigationLink { MilestoneSettingsView() } label: {
+                        LabeledContent("記念日・誕生日", value: "\(Milestone.decode(milestones).count)件")
+                    }
+                    Toggle(isOn: $holidayTheme) {
+                        VStack(alignment: .leading) {
+                            Text("休日の色")
+                            Text(holidayTheme ? "テーマカラー" : "土曜は青・日祝は赤")
+                                .font(typography.font(.caption)).foregroundStyle(theme.muted)
                         }
                     }
-                }
+                    NavigationLink { TagSettingsView() } label: {
+                        LabeledContent("予定のタグ", value: "\(tagCount) / 12")
+                    }
+                    plannedSetting("外部カレンダー連携", detail: "選んだ外部カレンダーの予定を取り込みます。")
+                }.listRowBackground(theme.white)
+                Section("グループ") {
+                    DisclosureGroup {
+                        TextField("グループ名", text: $groupName).accessibilityIdentifier("groupName")
+                            .onChange(of: groupName) { _, value in if value.count > 40 { groupName = String(value.prefix(40)) } }
+                        TextField("自分の名前", text: $memberName)
+                            .onChange(of: memberName) { _, value in if value.count > 24 { memberName = String(value.prefix(24)) } }
+                    } label: {
+                        LabeledContent("グループ管理", value: groupName.isEmpty ? "わたしたち" : groupName)
+                    }
+                    plannedSetting("アカウント", detail: "アカウントを作って、別の端末でも同じアカウントで使えます。")
+                    plannedSetting("招待", detail: "招待リンクから相手がグループに参加できます。")
+                    plannedSetting("端末間同期", detail: "予定とmemoryをグループのメンバーや別の端末と同期します。")
+                }.listRowBackground(theme.white)
                 Section("サポート・アプリ情報") {
                     NavigationLink("ご意見・ご要望") {
                         Form {
@@ -92,12 +114,23 @@ struct SettingsView: View {
                         }.navigationTitle("アプリ情報")
                     }
                     Text("hour \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
-                        .font(.caption).foregroundStyle(theme.muted)
-                }
+                        .font(typography.font(.caption)).foregroundStyle(theme.muted)
+                }.listRowBackground(theme.white)
             }
             .scrollContentBackground(.hidden).background(theme.paper).foregroundStyle(theme.ink)
             .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)
         }
+        .onAppear { icon = HourAppIcon.allCases.first { $0.systemName == UIApplication.shared.alternateIconName } ?? .standard }
+    }
+
+    private func plannedSetting(_ title: String, detail: String) -> some View {
+        NavigationLink {
+            Form {
+                Section("対応予定") { Text(detail) }
+            }.navigationTitle(title)
+        } label: {
+            LabeledContent(title, value: "対応予定")
+        }.accessibilityIdentifier("planned-\(title)")
     }
 }
 

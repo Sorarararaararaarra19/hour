@@ -145,6 +145,26 @@ final class HourCoreTests: XCTestCase {
 }
 
 #if !SWIFT_PACKAGE
+final class AppearanceResourceTests: XCTestCase {
+    @MainActor func testWebFontsAndLicensesAreAvailableOffline() {
+        XCTAssertEqual(HourTypography.webFonts.count, 10)
+        for font in HourTypography.webFonts {
+            XCTAssertTrue(HourTypography(id: font.id).isAvailable, font.name)
+            let suffix = font.id == "KosugiMaru" ? "-LICENSE" : "-OFL"
+            XCTAssertNotNil(Bundle.main.url(forResource: font.id + suffix, withExtension: "txt", subdirectory: "Fonts"))
+        }
+    }
+
+    @MainActor func testAlternateIconsAreDeclaredAndHavePreviews() {
+        let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+        let alternates = icons?["CFBundleAlternateIcons"] as? [String: Any]
+        for icon in HourAppIcon.allCases {
+            if let key = icon.systemName { XCTAssertNotNil(alternates?[key], key) }
+            XCTAssertNotNil(UIImage(named: icon.previewName), icon.previewName)
+        }
+    }
+}
+
 final class MemoryInputTests: XCTestCase {
     @MainActor func testOrdinaryUpdatesKeepExistingTextAndSelection() async {
         let view = UITextView()

@@ -18,14 +18,15 @@ struct ContentView: View {
 
 struct GroupHeader: View {
     @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
     @AppStorage("hour.groupName", store: HourPreferences.defaults) private var groupName = "わたしたち"
     @AppStorage("hour.memberName", store: HourPreferences.defaults) private var memberName = "自分"
     var body: some View {
         HStack(spacing: 8) {
             Spacer()
             Text(groupName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "わたしたち" : groupName)
-                .font(.subheadline.weight(.semibold)).lineLimit(2)
-            Text(String(memberName.prefix(1))).font(.caption.weight(.semibold))
+                .font(typography.font(.subheadline).weight(.semibold)).lineLimit(2)
+            Text(String(memberName.prefix(1))).font(typography.font(.caption).weight(.semibold))
                 .frame(width: 30, height: 30)
                 .background(theme.wash, in: Circle())
         }

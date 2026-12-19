@@ -319,8 +319,8 @@ final class HourUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 3))
         app.tabBars.buttons["設定"].tap()
-        for name in ["アカウント", "招待", "端末間同期", "写真のバックアップ・復元", "外部カレンダー連携", "ウィジェット"] {
-            let label = app.staticTexts[name]
+        for name in ["ウィジェット", "写真のバックアップ", "機種変更時の復元", "外部カレンダー連携", "アカウント", "招待", "端末間同期"] {
+            let label = app.buttons["planned-\(name)"]
             for _ in 0..<12 {
                 if label.exists && label.isHittable { break }
                 app.swipeUp()
@@ -470,12 +470,65 @@ final class HourUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 10), .completed)
         let after = toggle.value as? String
         XCTAssertNotEqual(after, before)
+        app.buttons["fontSetting"].tap()
+        let webFont = app.buttons["font-NotoSansJP"]
+        XCTAssertTrue(webFont.waitForExistence(timeout: 10))
+        XCTAssertTrue(webFont.isEnabled, "The bundled font must register")
+        webFont.tap()
         app.terminate()
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
         app.launch()
         app.tabBars.buttons["設定"].tap()
         XCTAssertTrue(app.switches["darkMode"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.switches["darkMode"].value as? String, after)
+        let fontSetting = app.buttons["fontSetting"]
+        XCTAssertTrue(fontSetting.label.contains("Noto Sans JP") ||
+                      (fontSetting.value as? String) == "Noto Sans JP" ||
+                      app.staticTexts["Noto Sans JP"].exists)
+    }
+
+    func testMemoryCalendarMarksAndUsesSelectedDateForNewRecord() {
+        let app = launch()
+        app.tabBars.buttons["memory"].tap()
+        app.buttons["memoryDateFilter"].tap()
+        let calendar = Calendar(identifier: .gregorian)
+        let today = Date()
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        if !calendar.isDate(yesterday, equalTo: today, toGranularity: .month) {
+            app.buttons["前の月"].tap()
+        }
+        let date = calendar.dateComponents([.year, .month, .day], from: yesterday)
+        let cell = app.buttons["memoryDate-\(date.year!)-\(date.month!)-\(date.day!)"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 10))
+        XCTAssertEqual(cell.value as? String, "記録あり")
+        cell.tap()
+        app.buttons["applyMemoryDate"].tap()
+        XCTAssertTrue(app.buttons["最新へ戻る"].waitForExistence(timeout: 10))
+        app.buttons["addMemory"].tap()
+        let note = "Memory calendar fixture"
+        let field = editorField("memoryNoteInput", in: app)
+        field.tap()
+        field.typeText(note)
+        XCTAssertTrue(app.buttons["finishMemoryNote"].waitForExistence(timeout: 10))
+        app.buttons["finishMemoryNote"].tap()
+        let save = app.buttons["saveMemory"]
+        revealInMemoryForm(save, in: app)
+        save.tap()
+        // A draft defaulting to today would be hidden by the yesterday filter.
+        openMemory(note, in: app)
+    }
+
+    func testMemoryThumbnailLongPressOpensFullScreenPhoto() {
+        let app = launch()
+        app.tabBars.buttons["memory"].tap()
+        let thumbnail = app.descendants(matching: .any)["memoryListPhoto"].firstMatch
+        XCTAssertTrue(thumbnail.waitForExistence(timeout: 10))
+        thumbnail.press(forDuration: 0.8)
+        let close = app.buttons["閉じる"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        close.tap()
+        XCTAssertTrue(app.buttons["addMemory"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["memoryNote"].exists)
     }
 
     func testCalendarModesAndDetailedEventPersistence() {

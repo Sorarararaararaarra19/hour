@@ -17,13 +17,15 @@ struct HourApp: App {
     }
 
     var body: some Scene {
+        let typography = HourTypography(id: font)
         WindowGroup {
             ContentView()
                 .environmentObject(store)
                 .environment(\.hourPalette, HourPalette(index: themeIndex))
                 .tint(HourPalette(index: themeIndex).green)
                 .preferredColorScheme(dark ? .dark : .light)
-                .fontDesign(font == "丸ゴシック" ? .rounded : font == "明朝" ? .serif : font == "等幅" ? .monospaced : .default)
+                .environment(\.hourTypography, typography)
+                .font(typography.font(.body))
                 .environment(\.locale, Locale(identifier: "ja_JP"))
                 .environment(\.calendar, MonthCalendar.gregorian())
         }

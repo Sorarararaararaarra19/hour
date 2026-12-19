@@ -2,6 +2,7 @@ import SwiftUI
 
 struct EventEditorView: View {
     @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
     @EnvironmentObject private var store: EventStore
     @Environment(\.dismiss) private var dismiss
     private enum InputMode: String, CaseIterable { case quick = "かんたん入力", details = "詳細入力" }
@@ -64,13 +65,13 @@ struct EventEditorView: View {
                         TextField("明日11–13時 ランチ", text: $quickText, axis: .vertical)
                             .accessibilityIdentifier("quickInput")
                         Text("今日・明日・明後日 ＋ 開始–終了時 ＋ 予定名")
-                            .font(.caption).foregroundStyle(theme.muted)
+                            .font(typography.font(.caption)).foregroundStyle(theme.muted)
                     }.listRowBackground(theme.white)
                     if !quickText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("保存する予定") {
                             switch quickResult {
                             case .success(let event):
-                                Text(event.title).font(.headline)
+                                Text(event.title).font(typography.font(.headline))
                                 Text(event.start.formatted(date: .abbreviated, time: .shortened) + "–" +
                                      event.end.formatted(date: .omitted, time: .shortened))
                                 Button("詳細入力で調整") { useDetails(event) }
@@ -99,7 +100,7 @@ struct EventEditorView: View {
                         }
                         TextField("場所", text: $place).accessibilityIdentifier("eventPlace")
                         Text("場所は手入力で保存できます。施設・住所の検索は対応予定です。")
-                            .font(.caption).foregroundStyle(theme.muted)
+                            .font(typography.font(.caption)).foregroundStyle(theme.muted)
                         Picker("タグ", selection: $tag) {
                             Text("なし").tag(-1)
                             ForEach(EventTag.decode(tagsJSON).filter { !$0.name.isEmpty || $0.id == tag }) { item in
@@ -109,7 +110,7 @@ struct EventEditorView: View {
                         TextField("メモ", text: $note, axis: .vertical).lineLimit(3...8).accessibilityIdentifier("eventNote")
                         if let rule = original?.recurrence, rule.kind != .none {
                             Text("繰り返し予定の変更・削除はシリーズ全体に適用されます。")
-                                .font(.caption).foregroundStyle(theme.muted)
+                                .font(typography.font(.caption)).foregroundStyle(theme.muted)
                         }
                     }.listRowBackground(theme.white)
                 }
@@ -121,7 +122,7 @@ struct EventEditorView: View {
                 }
                 Section {
                     Text("予定はこの端末内に保存されます。")
-                        .font(.caption).foregroundStyle(theme.muted)
+                        .font(typography.font(.caption)).foregroundStyle(theme.muted)
                 }.listRowBackground(Color.clear)
             }
             .scrollContentBackground(.hidden).background(theme.paper)

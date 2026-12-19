@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MemoryDetailView: View {
     @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: EventStore
     @State private var showingEditor = false
@@ -15,7 +16,7 @@ struct MemoryDetailView: View {
             if let entry {
                 VStack(alignment: .leading, spacing: 20) {
                     Text(entry.date.formatted(.dateTime.year().month().day().weekday()))
-                        .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        .font(typography.font(.title2).bold()).accessibilityAddTraits(.isHeader)
                     if entry.photoFilename != nil {
                         LocalPhoto(url: store.photoURL(for: entry))
                             .frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 8))
@@ -24,7 +25,7 @@ struct MemoryDetailView: View {
                     }
                     Text(entry.note).lineSpacing(7).frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("memoryNote")
-                    Text(memberName.isEmpty ? "自分" : memberName).font(.caption).foregroundStyle(theme.muted)
+                    Text(memberName.isEmpty ? "自分" : memberName).font(typography.font(.caption)).foregroundStyle(theme.muted)
                 }
                 .padding(20).frame(maxWidth: 700).frame(maxWidth: .infinity)
             } else { Text("記録が見つかりません。").padding() }
@@ -41,12 +42,26 @@ struct MemoryDetailView: View {
         .sheet(isPresented: $showingEditor) { if let entry { MemoryEditorView(entry: entry) } }
         .onChange(of: entry == nil) { _, missing in if missing { dismiss() } }
         .fullScreenCover(isPresented: $zoomPhoto) {
-            NavigationStack {
-                ScrollView([.horizontal, .vertical]) {
-                    if let entry { LocalPhoto(url: store.photoURL(for: entry)).frame(minWidth: 300, minHeight: 300) }
-                }.navigationTitle("写真").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("閉じる") { zoomPhoto = false } } }
-            }
+            if let entry { MemoryPhotoZoom(url: store.photoURL(for: entry)) }
+        }
+    }
+}
+
+struct MemoryPhotoZoom: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.hourPalette) private var theme
+    let url: URL?
+
+    var body: some View {
+        NavigationStack {
+            LocalPhoto(url: url)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(theme.paper)
+                .navigationTitle("写真").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("閉じる") { dismiss() } }
+                }
+                .accessibilityIdentifier("memoryPhotoZoom")
         }
     }
 }

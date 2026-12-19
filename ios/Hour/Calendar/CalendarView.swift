@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CalendarView: View {
     @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
     @EnvironmentObject private var store: EventStore
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .body) private var dayNumberHeight: CGFloat = 28
@@ -36,7 +37,7 @@ struct CalendarView: View {
                     else { timePanel }
                     agenda
                     if let error = store.loadError {
-                        Text(error).font(.subheadline).foregroundStyle(theme.rust)
+                        Text(error).font(typography.font(.subheadline)).foregroundStyle(theme.rust)
                             .accessibilityIdentifier("storageError")
                     }
                 }
@@ -83,7 +84,7 @@ struct CalendarView: View {
                 Spacer()
                 Button { showingMonthPicker = true } label: {
                     Text(verbatim: "\(calendar.component(.year, from: displayedMonth))/\(calendar.component(.month, from: displayedMonth)) ▾")
-                    .font(.headline).monospacedDigit()
+                    .font(typography.font(.headline)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.5).layoutPriority(1)
                     .accessibilityAddTraits(.isHeader)
                 }.buttonStyle(.plain).accessibilityLabel("年月を選ぶ")
@@ -93,7 +94,7 @@ struct CalendarView: View {
             }
             HStack(spacing: 0) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { index, day in
-                    Text(day).font(.caption).lineLimit(1).minimumScaleFactor(0.5)
+                    Text(day).font(typography.font(.caption)).lineLimit(1).minimumScaleFactor(0.5)
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
                         .foregroundStyle(index == 0 ? theme.rust : index == 6 ? theme.blue : theme.muted)
                 }
@@ -122,7 +123,7 @@ struct CalendarView: View {
                 // Use the full column width: a fixed 28pt badge truncates
                 // two-digit dates when Dynamic Type increases the body font.
                 Text(verbatim: "\(calendar.component(.day, from: day))")
-                    .font(.body).monospacedDigit()
+                    .font(typography.font(.body)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.35)
                     .frame(maxWidth: .infinity, minHeight: dayNumberHeight)
                     .foregroundStyle(isToday ? theme.buttonText : dayColor(day))
@@ -133,7 +134,7 @@ struct CalendarView: View {
                         Circle().fill(eventColor(entries[index])).frame(width: 6, height: 6)
                     }
                 }.frame(height: 6)
-                if milestones(on: day).count > 0 { Text("♡").font(.caption2).foregroundStyle(theme.green) }
+                if milestones(on: day).count > 0 { Text("♡").font(typography.font(.caption2)).foregroundStyle(theme.green) }
             }
             .frame(maxWidth: .infinity, minHeight: 56)
             .opacity(inMonth ? 1 : 0.45)
@@ -153,12 +154,12 @@ struct CalendarView: View {
         let entries = store.events(on: selectedDay, calendar: calendar)
         return VStack(alignment: .leading, spacing: 12) {
             Text(selectedDay.formatted(.dateTime.month(.defaultDigits).day().weekday(.abbreviated)))
-                .font(.headline).accessibilityAddTraits(.isHeader)
+                .font(typography.font(.headline)).accessibilityAddTraits(.isHeader)
             ForEach(milestones(on: selectedDay)) { item in
                 Text(item.caption(on: selectedDay, calendar: calendar)).foregroundStyle(theme.green)
             }
             if entries.isEmpty {
-                Text("予定はありません。").font(.subheadline).foregroundStyle(theme.muted)
+                Text("予定はありません。").font(typography.font(.subheadline)).foregroundStyle(theme.muted)
                     .padding(.vertical, 8)
             }
             ForEach(entries) { event in
@@ -166,18 +167,18 @@ struct CalendarView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Circle().fill(eventColor(event)).frame(width: 9, height: 9)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(event.title).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                        Text(event.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         Text(event.allDay == true ? "終日" : event.start.formatted(date: .omitted, time: .shortened) + "–" +
                              event.end.formatted(date: calendar.isDate(event.start, inSameDayAs: event.end) ? .omitted : .abbreviated, time: .shortened))
-                            .font(.caption).foregroundStyle(theme.muted)
+                            .font(typography.font(.caption)).foregroundStyle(theme.muted)
                         if let tag = event.tag, let item = EventTag.decode(tagsJSON).first(where: { $0.id == tag }), !item.label.isEmpty {
-                            Text(item.label).font(.caption).foregroundStyle(item.color)
+                            Text(item.label).font(typography.font(.caption)).foregroundStyle(item.color)
                         }
-                        if let place = event.place, !place.isEmpty { Label(place, systemImage: "mappin").font(.caption) }
-                        if let note = event.note, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(theme.muted) }
+                        if let place = event.place, !place.isEmpty { Label(place, systemImage: "mappin").font(typography.font(.caption)) }
+                        if let note = event.note, !note.isEmpty { Text(note).font(typography.font(.subheadline)).foregroundStyle(theme.muted) }
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.muted)
+                    Image(systemName: "chevron.right").font(typography.font(.caption)).foregroundStyle(theme.muted)
                 }.padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
                 }.buttonStyle(.plain).disabled(store.loadError != nil)
@@ -224,7 +225,7 @@ struct CalendarView: View {
                 Button { movePeriod(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.accessibilityLabel("前の期間")
                 Spacer()
                 Button(selectedDay.formatted(.dateTime.year().month().day())) { showingMonthPicker = true }
-                    .font(.headline).lineLimit(1).minimumScaleFactor(0.5)
+                    .font(typography.font(.headline)).lineLimit(1).minimumScaleFactor(0.5)
                 Spacer()
                 Button { movePeriod(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.accessibilityLabel("次の期間")
             }
@@ -232,7 +233,7 @@ struct CalendarView: View {
                 HStack(alignment: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         Text("時刻").frame(height: 100)
-                        ForEach(0..<24) { hour in Text("\(hour):00").font(.caption).frame(width: 48, height: hourHeight, alignment: .top) }
+                        ForEach(0..<24) { hour in Text("\(hour):00").font(typography.font(.caption)).frame(width: 48, height: hourHeight, alignment: .top) }
                     }.foregroundStyle(theme.muted)
                     ForEach(timelineDays, id: \.self) { day in timelineColumn(day) }
                 }
@@ -247,11 +248,11 @@ struct CalendarView: View {
         return VStack(spacing: 0) {
             VStack(spacing: 4) {
                 Button(day.formatted(.dateTime.month().day().weekday(.abbreviated))) { selectedDay = day }
-                    .font(.subheadline.bold()).foregroundStyle(dayColor(day))
+                    .font(typography.font(.subheadline).bold()).foregroundStyle(dayColor(day))
                 ScrollView {
-                    ForEach(milestones(on: day)) { Text($0.caption(on: day, calendar: calendar)).font(.caption2) }
+                    ForEach(milestones(on: day)) { Text($0.caption(on: day, calendar: calendar)).font(typography.font(.caption2)) }
                     ForEach(entries.filter { $0.allDay == true }) { event in
-                        Button(event.title) { edit(event) }.font(.caption).foregroundStyle(eventColor(event))
+                        Button(event.title) { edit(event) }.font(typography.font(.caption)).foregroundStyle(eventColor(event))
                     }
                 }
             }.frame(height: 100).frame(maxWidth: .infinity).background(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.wash : theme.paper)
@@ -269,8 +270,8 @@ struct CalendarView: View {
                     let finish = min(next.timeIntervalSince(day) / 3600, event.end.timeIntervalSince(day) / 3600)
                     Button { edit(event) } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(event.title).font(.caption.bold())
-                            Text(event.start.formatted(date: .omitted, time: .shortened)).font(.caption2)
+                            Text(event.title).font(typography.font(.caption).bold())
+                            Text(event.start.formatted(date: .omitted, time: .shortened)).font(typography.font(.caption2))
                         }.padding(4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .background(eventColor(event).opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
                             .overlay(alignment: .leading) { Rectangle().fill(eventColor(event)).frame(width: 3) }
@@ -309,6 +310,7 @@ struct CalendarView: View {
 }
 
 struct MonthJumpView: View {
+    @Environment(\.hourTypography) private var typography
     @Environment(\.dismiss) private var dismiss
     @State private var year: Int
     @State private var month: Int
@@ -347,10 +349,10 @@ struct MonthJumpView: View {
         let calendar = MonthCalendar.gregorian()
         let first = calendar.date(from: DateComponents(year: year, month: month, day: 1))!
         return VStack(spacing: 6) {
-            Text("\(month)月").font(.headline)
+            Text("\(month)月").font(typography.font(.headline))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 3) {
                 ForEach(MonthCalendar.days(in: first, calendar: calendar), id: \.self) { day in
-                    Text(String(calendar.component(.day, from: day))).font(.caption2).monospacedDigit()
+                    Text(String(calendar.component(.day, from: day))).font(typography.font(.caption2)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.4)
                         .opacity(calendar.component(.month, from: day) == month ? 1 : 0.25)
                 }

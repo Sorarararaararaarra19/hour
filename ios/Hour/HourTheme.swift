@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CoreText
 
 enum HourPreferences {
     static let defaults: UserDefaults = {
@@ -57,6 +58,91 @@ extension EnvironmentValues {
     }
 }
 
+struct HourTypography {
+    struct WebFont: Identifiable {
+        let id: String
+        let name: String
+    }
+    static let webFonts = [
+        WebFont(id: "NotoSansJP", name: "Noto Sans JP"),
+        WebFont(id: "BIZUDPGothic", name: "BIZ UDPゴシック"),
+        WebFont(id: "MPLUS1p", name: "M PLUS 1p"),
+        WebFont(id: "ZenKakuGothicNew", name: "Zen Kaku Gothic New"),
+        WebFont(id: "MPLUSRounded1c", name: "M PLUS Rounded 1c"),
+        WebFont(id: "ZenMaruGothic", name: "Zen Maru Gothic"),
+        WebFont(id: "KosugiMaru", name: "Kosugi Maru"),
+        WebFont(id: "NotoSerifJP", name: "Noto Serif JP"),
+        WebFont(id: "ShipporiMincho", name: "Shippori Mincho"),
+        WebFont(id: "KaiseiDecol", name: "Kaisei Decol")
+    ]
+    static let systemNames = ["標準", "丸ゴシック", "明朝", "等幅"]
+
+    let id: String
+    var label: String { Self.webFonts.first { $0.id == id }?.name ?? (Self.systemNames.contains(id) ? id : "標準") }
+    var systemDesign: Font.Design {
+        switch id {
+        case "丸ゴシック": .rounded
+        case "明朝": .serif
+        case "等幅": .monospaced
+        default: .default
+        }
+    }
+
+    private static let registeredNames = NSCache<NSString, NSString>()
+
+    var isAvailable: Bool { Self.systemNames.contains(id) || postScriptName != nil }
+
+    private var postScriptName: String? {
+        guard Self.webFonts.contains(where: { $0.id == id }) else { return nil }
+        if let registered = Self.registeredNames.object(forKey: id as NSString) { return registered as String }
+        guard let url = Bundle.main.url(forResource: id, withExtension: "ttf", subdirectory: "Fonts"),
+              let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
+              let descriptor = descriptors.first,
+              let name = CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String else { return nil }
+        _ = CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        guard UIFont(name: name, size: 17) != nil else { return nil }
+        Self.registeredNames.setObject(name as NSString, forKey: id as NSString)
+        return name
+    }
+
+    func font(_ style: Font.TextStyle) -> Font {
+        guard let postScriptName else { return .system(style, design: systemDesign) }
+        let size: CGFloat
+        switch style {
+        case .title2: size = 22
+        case .headline: return .custom(postScriptName, size: 17, relativeTo: style).weight(.semibold)
+        case .subheadline: size = 15
+        case .caption: size = 12
+        case .caption2: size = 11
+        default: size = 17
+        }
+        return .custom(postScriptName, size: size, relativeTo: style)
+    }
+
+    func noteFont(compatibleWith traits: UITraitCollection) -> UIFont {
+        if let postScriptName, let font = UIFont(name: postScriptName, size: 17) {
+            return UIFontMetrics(forTextStyle: .body).scaledFont(for: font, compatibleWith: traits)
+        }
+        let design: UIFontDescriptor.SystemDesign
+        switch id {
+        case "丸ゴシック": design = .rounded
+        case "明朝": design = .serif
+        case "等幅": design = .monospaced
+        default: design = .default
+        }
+        let base = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+        return UIFont(descriptor: base.fontDescriptor.withDesign(design) ?? base.fontDescriptor, size: 0)
+    }
+}
+
+private struct HourTypographyKey: EnvironmentKey { static let defaultValue = HourTypography(id: "標準") }
+extension EnvironmentValues {
+    var hourTypography: HourTypography {
+        get { self[HourTypographyKey.self] }
+        set { self[HourTypographyKey.self] = newValue }
+    }
+}
+
 struct EventTag: Codable, Identifiable, Equatable {
     var id: Int
     var name: String
@@ -81,8 +167,9 @@ struct EventTag: Codable, Identifiable, Equatable {
 
 struct HourPrimaryButton: ButtonStyle {
     @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.body.weight(.semibold))
+        configuration.label.font(typography.font(.body).weight(.semibold))
             .frame(maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(theme.buttonText)
             .background(theme.green.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 7))

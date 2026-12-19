@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct MemoryEditorView: View {
     @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
     @EnvironmentObject private var store: EventStore
     @Environment(\.dismiss) private var dismiss
     @State private var date: Date
@@ -15,7 +16,6 @@ struct MemoryEditorView: View {
     @State private var photoRequestID = UUID()
     @State private var noteFocused = false
     @ScaledMetric(relativeTo: .body) private var noteHeight: CGFloat = 150
-    @AppStorage("hour.font", store: HourPreferences.defaults) private var fontDesign = "標準"
     @State private var replacement: Data?
     @State private var replacementPreview: UIImage?
     @State private var removed = false
@@ -24,9 +24,9 @@ struct MemoryEditorView: View {
     @State private var confirmingDelete = false
     private let original: MemoryEntry?
 
-    init(entry: MemoryEntry? = nil) {
+    init(entry: MemoryEntry? = nil, initialDate: Date = Date()) {
         original = entry
-        _date = State(initialValue: entry?.date ?? Date())
+        _date = State(initialValue: entry?.date ?? initialDate)
         _note = State(initialValue: entry?.note ?? "")
     }
 
@@ -38,7 +38,10 @@ struct MemoryEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("出来事の日付") { DatePicker("日付", selection: $date, displayedComponents: .date) }
+                Section("出来事の日付") {
+                    DatePicker("日付", selection: $date, displayedComponents: .date)
+                        .accessibilityIdentifier("memoryEntryDate")
+                }
                     .listRowBackground(theme.white)
                 Section("写真") {
                     if let image = replacementPreview {
@@ -59,13 +62,13 @@ struct MemoryEditorView: View {
                         }
                     }
                     Text("写真はこのアプリ内にコピーして保存します。")
-                        .font(.caption).foregroundStyle(theme.muted)
+                        .font(typography.font(.caption)).foregroundStyle(theme.muted)
                 }.listRowBackground(theme.white)
                 Section("メモ") {
                     MemoryNoteInput(text: $note, focused: $noteFocused,
-                                    textColor: UIColor(theme.ink), fontDesign: fontDesign)
+                                    textColor: UIColor(theme.ink), fontDesign: typography.id)
                         .frame(height: min(noteHeight, 260))
-                    Text("\(note.count) / 5000文字").font(.caption)
+                    Text("\(note.count) / 5000文字").font(typography.font(.caption))
                         .foregroundStyle(note.count > 5000 ? theme.rust : theme.muted)
                 }.listRowBackground(theme.white)
                 if let errorMessage {
@@ -185,10 +188,8 @@ struct MemoryNoteInput: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
         Self.synchronizeText(text, in: view)
-        let design: UIFontDescriptor.SystemDesign = fontDesign == "丸ゴシック" ? .rounded : fontDesign == "明朝" ? .serif : fontDesign == "等幅" ? .monospaced : .default
-        let base = UIFont.preferredFont(forTextStyle: .body)
-        let font = UIFont(descriptor: base.fontDescriptor.withDesign(design) ?? base.fontDescriptor, size: 0)
         if view.markedTextRange == nil {
+            let font = HourTypography(id: fontDesign).noteFont(compatibleWith: view.traitCollection)
             if view.font != font { view.font = font }
             if view.textColor?.resolvedColor(with: view.traitCollection) != textColor.resolvedColor(with: view.traitCollection) {
                 view.textColor = textColor
