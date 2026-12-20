@@ -584,6 +584,10 @@ final class HourUITests: XCTestCase {
         let title = "架空の連日旅行"
         let monthBand = app.buttons.matching(identifier: "monthEventBand").matching(NSPredicate(format: "label == %@", title)).firstMatch
         revealEvent(monthBand, in: app)
+        let monthScreenshot = XCTAttachment(screenshot: app.screenshot())
+        monthScreenshot.name = "calendar-month-bands"
+        monthScreenshot.lifetime = .keepAlways
+        add(monthScreenshot)
         monthBand.tap()
         XCTAssertTrue(app.staticTexts["eventDetailTitle"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["eventDetailTitle"].label, title)
@@ -604,6 +608,10 @@ final class HourUITests: XCTestCase {
                 XCTAssertTrue(header.exists)
                 XCTAssertLessThan(weekBand.frame.minY - header.frame.midY, 44,
                                   "The band belongs directly below the dates, above the all-day rows")
+                let weekScreenshot = XCTAttachment(screenshot: app.screenshot())
+                weekScreenshot.name = "calendar-week-bands"
+                weekScreenshot.lifetime = .keepAlways
+                add(weekScreenshot)
             }
             let date = calendar.dateComponents([.year, .month, .day], from: day)
             let slot = app.buttons["timeSlot-\(date.year!)-\(date.month!)-\(date.day!)-3"]
