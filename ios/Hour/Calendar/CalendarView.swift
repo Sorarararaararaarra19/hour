@@ -15,7 +15,7 @@ struct CalendarView: View {
     @State private var selectedDay = Date()
     @State private var displayedMonth = Date()
     @State private var showingEditor = false
-    @State private var editingEvent: HourEvent?
+    @State private var viewingEvent: HourEvent?
     @State private var today = Date()
     private var calendar: Calendar { MonthCalendar.gregorian() }
     private let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -63,10 +63,12 @@ struct CalendarView: View {
                 displayedMonth = event.start
             }
         }
-        .sheet(item: $editingEvent) { event in
-            EventEditorView(selectedDay: event.start, event: event) { saved in
-                selectedDay = saved.start
-                displayedMonth = saved.start
+        .sheet(item: $viewingEvent) { event in
+            EventDetailView(occurrence: event) { saved in
+                if !saved.occurs(on: selectedDay, calendar: calendar) {
+                    selectedDay = saved.start
+                    displayedMonth = saved.start
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { today = Date() } }
@@ -163,7 +165,7 @@ struct CalendarView: View {
                     .padding(.vertical, 8)
             }
             ForEach(entries) { event in
-                Button { edit(event) } label: {
+                Button { viewingEvent = event } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Circle().fill(eventColor(event)).frame(width: 9, height: 9)
                     VStack(alignment: .leading, spacing: 4) {
@@ -182,7 +184,7 @@ struct CalendarView: View {
                 }.padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
                 }.buttonStyle(.plain).disabled(store.loadError != nil)
-                    .accessibilityHint("タップして予定を編集")
+                    .accessibilityHint("タップして予定の詳細を表示")
             }
         }
     }
@@ -194,10 +196,6 @@ struct CalendarView: View {
         selectedDay = next
     }
 
-    private func edit(_ event: HourEvent) {
-        // Edit the saved series, not the shifted dates of one occurrence.
-        editingEvent = store.events.first { $0.id == event.id }
-    }
     private func eventColor(_ event: HourEvent) -> Color {
         EventTag.decode(tagsJSON).first(where: { $0.id == event.tag })?.color ?? theme.member
     }
@@ -252,7 +250,7 @@ struct CalendarView: View {
                 ScrollView {
                     ForEach(milestones(on: day)) { Text($0.caption(on: day, calendar: calendar)).font(typography.font(.caption2)) }
                     ForEach(entries.filter { $0.allDay == true }) { event in
-                        Button(event.title) { edit(event) }.font(typography.font(.caption)).foregroundStyle(eventColor(event))
+                        Button(event.title) { viewingEvent = event }.font(typography.font(.caption)).foregroundStyle(eventColor(event))
                     }
                 }
             }.frame(height: 100).frame(maxWidth: .infinity).background(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.wash : theme.paper)
@@ -268,7 +266,7 @@ struct CalendarView: View {
                     let start = max(0, event.start.timeIntervalSince(day) / 3600)
                     let next = calendar.date(byAdding: .day, value: 1, to: day)!
                     let finish = min(next.timeIntervalSince(day) / 3600, event.end.timeIntervalSince(day) / 3600)
-                    Button { edit(event) } label: {
+                    Button { viewingEvent = event } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(event.title).font(typography.font(.caption).bold())
                             Text(event.start.formatted(date: .omitted, time: .shortened)).font(typography.font(.caption2))

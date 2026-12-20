@@ -143,7 +143,8 @@ final class LibraryStorageTests: XCTestCase {
     func testExtendedEventDetailsSurviveRelaunch() throws {
         let disk = storage()
         let event = HourEvent(title: "予定", start: Date(), end: Date().addingTimeInterval(3600), allDay: false,
-                              note: "詳細", place: "公園", tag: 2, recurrence: EventRecurrence(kind: .weekly))
+                              note: "詳細", place: "公園", tag: 2, recurrence: EventRecurrence(kind: .weekly),
+                              mapPlace: EventMapPlace(address: "架空の住所", latitude: 35.0, longitude: 139.0))
         let library = try disk.savingEvent(event, editing: false, in: HourLibrary())
         XCTAssertEqual(try disk.load(), library)
     }

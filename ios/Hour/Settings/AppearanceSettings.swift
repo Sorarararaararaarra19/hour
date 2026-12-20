@@ -55,11 +55,10 @@ struct FontSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Web版のフォント") {
-                ForEach(HourTypography.webFonts) { font in option(font.id) }
-            }.listRowBackground(theme.white)
-            Section("システムフォント") {
-                ForEach(HourTypography.systemNames, id: \.self) { option($0) }
+            Section {
+                ForEach(HourTypography.webFonts.map(\.id) + HourTypography.systemNames, id: \.self) { id in
+                    option(id)
+                }
             }.listRowBackground(theme.white)
             Section("ライセンス") {
                 NavigationLink("フォントのライセンス") {

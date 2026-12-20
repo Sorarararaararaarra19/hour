@@ -12,6 +12,7 @@ struct HourEvent: Codable, Identifiable, Equatable {
     var place: String? = nil
     var tag: Int? = nil
     var recurrence: EventRecurrence? = nil
+    var mapPlace: EventMapPlace? = nil
 
     func validated() throws -> HourEvent {
         var result = self
@@ -21,6 +22,7 @@ struct HourEvent: Codable, Identifiable, Equatable {
         }
         guard end > start else { throw HourError.invalidRange }
         guard (note?.count ?? 0) <= 3000, (place?.count ?? 0) <= 150,
+              mapPlace?.isValid != false,
               tag == nil || (0..<12).contains(tag!),
               recurrence == nil || recurrence!.isValid else { throw HourError.invalidDetails }
         return result
@@ -58,6 +60,16 @@ struct HourEvent: Codable, Identifiable, Equatable {
     }
 }
 
+struct EventMapPlace: Codable, Equatable {
+    var address: String
+    var latitude: Double
+    var longitude: Double
+
+    var isValid: Bool {
+        address.count <= 500 && (-90...90).contains(latitude) && (-180...180).contains(longitude)
+    }
+}
+
 struct EventRecurrence: Codable, Equatable {
     enum Kind: String, Codable, CaseIterable {
         case none = "繰り返さない", daily = "毎日", weekly = "毎週", biweekly = "隔週", monthly = "毎月", yearly = "毎年", custom = "カスタム"
@@ -86,14 +98,15 @@ struct EventRecurrence: Codable, Equatable {
 }
 
 enum HourError: LocalizedError {
-    case invalidTitle, invalidRange, invalidQuickInput, invalidTime, unreadableStorage, invalidDetails
+    case invalidTitle, invalidRange, invalidQuickInput, invalidQuickDate, invalidTime, unreadableStorage, invalidDetails
 
     var errorDescription: String? {
         switch self {
         case .invalidTitle: return "予定名を1〜100文字で入力してください。"
         case .invalidRange: return "終了は開始より後にしてください。"
         case .invalidDetails: return "メモ・場所・タグ・繰り返しの入力内容を確認してください。"
-        case .invalidQuickInput: return "「明日11–13時 ランチ」の形式で入力してください。今日・明日・明後日に対応しています。"
+        case .invalidQuickInput: return "開始時刻または「終日」と、予定名を入力してください。"
+        case .invalidQuickDate: return "日付を確認してください。"
         case .invalidTime: return "0〜23時、0〜59分の時刻を入力してください。同日の終了は開始より後にしてください。"
         case .unreadableStorage: return "保存データを読み込めませんでした。データを保護するため新しい保存を停止しています。アプリを再起動して確認してください。"
         }

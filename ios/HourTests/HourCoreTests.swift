@@ -47,6 +47,34 @@ final class HourCoreTests: XCTestCase {
         }
     }
 
+    func testQuickWeekdayAndSingleStartUseOneHour() throws {
+        let event = try QuickEventParser.parse("土曜 10時 公園でピクニック", now: date(2026, 12, 13), calendar: calendar)
+        XCTAssertEqual(event.title, "公園でピクニック")
+        XCTAssertEqual(event.start, date(2026, 12, 19, 10))
+        XCTAssertEqual(event.end, date(2026, 12, 19, 11))
+    }
+
+    func testQuickAllDayKeepsQuotedPlaceAndTag() throws {
+        let event = try QuickEventParser.parse("12/25 終日 旅行 @「架空の 公園」", now: date(2026, 12, 13),
+                                               calendar: calendar, selectedDay: date(2027, 1, 1), tag: 2)
+        XCTAssertEqual(event.title, "旅行")
+        XCTAssertEqual(event.start, date(2027, 12, 25))
+        XCTAssertEqual(event.end, date(2027, 12, 26))
+        XCTAssertEqual(event.allDay, true)
+        XCTAssertEqual(event.place, "架空の 公園")
+        XCTAssertEqual(event.tag, 2)
+        XCTAssertThrowsError(try QuickEventParser.parse("2027/2/29 終日 旅行", now: date(2026, 12, 13), calendar: calendar))
+    }
+
+    func testQuickTimeWithTitleFirstAndSelectedDay() throws {
+        let event = try QuickEventParser.parse("夜の散歩 午後11時半 @公園", now: date(2026, 12, 13),
+                                               calendar: calendar, selectedDay: date(2026, 12, 21))
+        XCTAssertEqual(event.title, "夜の散歩")
+        XCTAssertEqual(event.start, date(2026, 12, 21, 23, 30))
+        XCTAssertEqual(event.end, date(2026, 12, 22, 0, 30))
+        XCTAssertEqual(event.place, "公園")
+    }
+
     func testMonthSundayStartAndLeapDay() {
         let days = MonthCalendar.days(in: date(2028, 2, 15), calendar: calendar)
         XCTAssertEqual(days.count, 35)
@@ -88,7 +116,7 @@ final class HourCoreTests: XCTestCase {
                                      "start": start.timeIntervalSinceReferenceDate, "end": end.timeIntervalSinceReferenceDate]
         let event = try JSONDecoder().decode(HourEvent.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertEqual(try event.validated().title, "既存の予定")
-        XCTAssertNil(event.recurrence); XCTAssertNil(event.note); XCTAssertNil(event.allDay)
+        XCTAssertNil(event.recurrence); XCTAssertNil(event.note); XCTAssertNil(event.allDay); XCTAssertNil(event.mapPlace)
         XCTAssertTrue(event.occurs(on: start, calendar: calendar))
     }
 

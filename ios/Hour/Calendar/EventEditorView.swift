@@ -8,6 +8,7 @@ struct EventEditorView: View {
     private enum InputMode: String, CaseIterable { case quick = "かんたん入力", details = "詳細入力" }
     @State private var mode = InputMode.quick
     @State private var quickText = ""
+    @State private var appliedQuickText: String?
     @State private var title = ""
     @State private var start: Date
     @State private var end: Date
@@ -16,12 +17,15 @@ struct EventEditorView: View {
     @State private var allDay = false
     @State private var note = ""
     @State private var place = ""
+    @State private var mapPlace: EventMapPlace?
+    @State private var showingPlaceSearch = false
     @State private var tag = -1
     @State private var recurrence = EventRecurrence()
     @State private var confirmingDelete = false
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     let onSave: (HourEvent) -> Void
     private let original: HourEvent?
+    private let selectedDay: Date
 
     init(selectedDay: Date, event: HourEvent? = nil, onSave: @escaping (HourEvent) -> Void) {
         let calendar = MonthCalendar.gregorian()
@@ -34,16 +38,18 @@ struct EventEditorView: View {
         _allDay = State(initialValue: event?.allDay ?? false)
         _note = State(initialValue: event?.note ?? "")
         _place = State(initialValue: event?.place ?? "")
+        _mapPlace = State(initialValue: event?.mapPlace)
         _tag = State(initialValue: event?.tag ?? -1)
         _recurrence = State(initialValue: event?.recurrence ?? EventRecurrence())
         _title = State(initialValue: event?.title ?? "")
         _mode = State(initialValue: event == nil ? .quick : .details)
         original = event
+        self.selectedDay = selectedDay
         self.onSave = onSave
     }
 
     private var quickResult: Result<HourEvent, Error> {
-        Result { try QuickEventParser.parse(quickText, now: parsingNow) }
+        Result { try QuickEventParser.parse(quickText, now: parsingNow, selectedDay: selectedDay, tag: tag < 0 ? nil : tag) }
     }
 
     private var canSave: Bool {
@@ -64,17 +70,18 @@ struct EventEditorView: View {
                     Section("かんたん入力") {
                         TextField("明日11–13時 ランチ", text: $quickText, axis: .vertical)
                             .accessibilityIdentifier("quickInput")
-                        Text("今日・明日・明後日 ＋ 開始–終了時 ＋ 予定名")
+                        Text("例：土曜 10時 公園でピクニック / 12/25 終日 旅行")
                             .font(typography.font(.caption)).foregroundStyle(theme.muted)
+                        tagPicker
                     }.listRowBackground(theme.white)
                     if !quickText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Section("保存する予定") {
                             switch quickResult {
                             case .success(let event):
                                 Text(event.title).font(typography.font(.headline))
-                                Text(event.start.formatted(date: .abbreviated, time: .shortened) + "–" +
-                                     event.end.formatted(date: .omitted, time: .shortened))
-                                Button("詳細入力で調整") { useDetails(event) }
+                                Text(event.dateCaption())
+                                if let place = event.place { Label(place, systemImage: "mappin") }
+                                Button("詳細入力で調整") { mode = .details }
                             case .failure(let error):
                                 Text(error.localizedDescription).foregroundStyle(theme.rust)
                             }
@@ -98,15 +105,16 @@ struct EventEditorView: View {
                                 ForEach(EventRecurrence.Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                             }
                         }
-                        TextField("場所", text: $place).accessibilityIdentifier("eventPlace")
-                        Text("場所は手入力で保存できます。施設・住所の検索は対応予定です。")
-                            .font(typography.font(.caption)).foregroundStyle(theme.muted)
-                        Picker("タグ", selection: $tag) {
-                            Text("なし").tag(-1)
-                            ForEach(EventTag.decode(tagsJSON).filter { !$0.name.isEmpty || $0.id == tag }) { item in
-                                Text(item.label.isEmpty ? "タグ \(item.id + 1)" : item.label).tag(item.id)
-                            }
+                        TextField("場所", text: Binding(get: { place }, set: { value in
+                            if value != place { mapPlace = nil }
+                            place = value
+                        })).accessibilityIdentifier("eventPlace")
+                        if let address = mapPlace?.address, !address.isEmpty, address != place {
+                            Text(address).font(typography.font(.caption)).foregroundStyle(theme.muted)
                         }
+                        Button("施設・住所を検索") { showingPlaceSearch = true }
+                            .accessibilityIdentifier("searchEventPlace")
+                        tagPicker
                         TextField("メモ", text: $note, axis: .vertical).lineLimit(3...8).accessibilityIdentifier("eventNote")
                         if let rule = original?.recurrence, rule.kind != .none {
                             Text("繰り返し予定の変更・削除はシリーズ全体に適用されます。")
@@ -136,8 +144,19 @@ struct EventEditorView: View {
             }
             .onChange(of: quickText) { _, _ in parsingNow = Date(); errorMessage = nil }
             .onChange(of: mode) { old, new in
-                if old == .quick, new == .details, case .success(let event) = quickResult {
-                    title = event.title; start = event.start; end = event.end
+                if old == .quick, new == .details, quickText != appliedQuickText {
+                    if case .success(let event) = quickResult {
+                        applyQuickDraft(event)
+                    } else if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        title = String(quickText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
+                    }
+                    appliedQuickText = quickText
+                }
+            }
+            .sheet(isPresented: $showingPlaceSearch) {
+                EventPlaceSearchView(query: place) { name, location in
+                    place = name
+                    mapPlace = location
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -151,9 +170,30 @@ struct EventEditorView: View {
         }
     }
 
-    private func useDetails(_ event: HourEvent) {
-        title = event.title; start = event.start; end = event.end
-        mode = .details
+    private var tagPicker: some View {
+        Picker("タグ", selection: $tag) {
+            Text("なし").tag(-1)
+            ForEach(EventTag.decode(tagsJSON).filter { !$0.name.isEmpty || $0.id == tag }) { item in
+                Text(item.label.isEmpty ? "タグ \(item.id + 1)" : item.label).tag(item.id)
+            }
+        }.accessibilityIdentifier("eventTag")
+    }
+
+    private func applyQuickDraft(_ event: HourEvent) {
+        title = event.title
+        start = event.start
+        allDay = event.allDay == true
+        // The date-only editor displays the inclusive last day, while saved intervals exclude the end.
+        if allDay {
+            end = MonthCalendar.gregorian().date(byAdding: .day, value: -1, to: event.end) ?? event.start
+        } else {
+            end = event.end
+        }
+        let suggestedPlace = event.place ?? ""
+        if place != suggestedPlace {
+            place = suggestedPlace
+            mapPlace = nil
+        }
     }
 
     private func save() {
@@ -168,7 +208,7 @@ struct EventEditorView: View {
                 let last = allDay ? calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end))! : end
                 event = try HourEvent(id: original?.id ?? UUID(), title: title, start: first, end: last,
                                       allDay: allDay, note: note, place: place, tag: tag < 0 ? nil : tag,
-                                      recurrence: recurrence).validated()
+                                      recurrence: recurrence, mapPlace: mapPlace).validated()
             }
             try store.saveEvent(event, editing: original != nil)
             onSave(event)

@@ -166,6 +166,9 @@ final class HourUITests: XCTestCase {
         let row = app.buttons.containing(.staticText, identifier: oldTitle).firstMatch
         revealEvent(row, in: app)
         row.staticTexts[oldTitle].tap()
+        XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.staticTexts["eventDetailTitle"].label, oldTitle)
+        app.buttons["editEvent"].tap()
         XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 15))
         XCTAssertEqual(app.textFields["eventTitle"].value as? String, oldTitle)
         append(" 編集済み", to: app.textFields["eventTitle"], expected: oldTitle + " 編集済み")
@@ -174,9 +177,13 @@ final class HourUITests: XCTestCase {
         let edited = app.buttons.containing(.staticText, identifier: oldTitle + " 編集済み").firstMatch
         revealEvent(edited, in: app)
         edited.staticTexts[oldTitle + " 編集済み"].tap()
+        XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 15))
+        app.buttons["editEvent"].tap()
         XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 15))
         XCTAssertEqual(app.textFields["eventTitle"].value as? String, oldTitle + " 編集済み")
         app.buttons["キャンセル"].tap()
+        XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 10))
+        app.navigationBars["予定の詳細"].buttons["閉じる"].tap()
         XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
     }
 
@@ -195,6 +202,8 @@ final class HourUITests: XCTestCase {
         let event = app.buttons.containing(.staticText, identifier: "ランチ 詳細確認").firstMatch
         revealEvent(event, in: app)
         event.staticTexts["ランチ 詳細確認"].tap()
+        XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 10))
+        app.buttons["editEvent"].tap()
         XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["eventTitle"].value as? String, "ランチ 詳細確認")
         assertDatePicker(app.cells.containing(.staticText, identifier: "開始").datePickers.firstMatch, day: tomorrow, hour: 11)
@@ -342,12 +351,16 @@ final class HourUITests: XCTestCase {
         let eventLabel = event.staticTexts["ランチ確認"]
         XCTAssertTrue(eventLabel.waitForExistence(timeout: 10))
         eventLabel.tap()
+        XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 10))
+        app.buttons["editEvent"].tap()
         XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 10))
         let title = app.textFields["eventTitle"]
         let expectedTitle = "ランチ確認 編集済み"
         append(" 編集済み", to: title, expected: expectedTitle)
         app.buttons["saveEvent"].tap()
-        XCTAssertTrue(app.staticTexts[expectedTitle].waitForExistence(timeout: 10))
+        let detailTitle = app.staticTexts["eventDetailTitle"]
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: 10))
+        XCTAssertEqual(detailTitle.label, expectedTitle)
         app.terminate()
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
         app.launch()
@@ -556,5 +569,28 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(event.staticTexts["終日"].exists)
         XCTAssertTrue(event.staticTexts["架空の公園"].exists)
         XCTAssertTrue(event.staticTexts["詳細の保存テスト"].exists)
+    }
+
+    func testQuickAllDayCarriesPlaceAndTagToEventDetail() {
+        let app = launch()
+        app.buttons["addEvent"].tap()
+        app.buttons["eventTag"].tap()
+        app.buttons["家族"].tap()
+        let input = app.textFields["quickInput"].exists ? app.textFields["quickInput"] : app.textViews["quickInput"]
+        input.tap()
+        input.typeText("今日 終日 架空の旅行 @架空の公園")
+        app.buttons["詳細入力で調整"].tap()
+        XCTAssertTrue(app.switches["終日"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.switches["終日"].value as? String, "1")
+        let place = editorField("eventPlace", in: app)
+        XCTAssertEqual(place.value as? String, "架空の公園")
+        app.buttons["saveEvent"].tap()
+        let event = app.buttons.containing(.staticText, identifier: "架空の旅行").firstMatch
+        revealEvent(event, in: app)
+        event.staticTexts["架空の旅行"].tap()
+        XCTAssertTrue(app.staticTexts["eventDetailPlace"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["eventDetailPlace"].label, "架空の公園")
+        XCTAssertTrue(app.descendants(matching: .any)["openEventMap"].firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["eventDetailTag"].firstMatch.exists)
     }
 }
