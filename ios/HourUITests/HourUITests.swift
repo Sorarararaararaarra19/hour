@@ -37,7 +37,7 @@ final class HourUITests: XCTestCase {
                       "The whole event row must be above the fixed Add button before tapping")
     }
 
-    private func assertDatePicker(_ picker: XCUIElement, day: Date, hour: Int) {
+    private func assertDatePicker(_ picker: XCUIElement, day: Date, hour: Int, minute: Int = 0) {
         XCTAssertTrue(picker.waitForExistence(timeout: 10))
         let elements = [picker] + picker.descendants(matching: .any).allElementsBoundByIndex
         let text = elements.flatMap { [$0.label, $0.value as? String ?? ""] }.joined(separator: " | ")
@@ -53,9 +53,12 @@ final class HourUITests: XCTestCase {
                 dateLabels.append(formatter.string(from: day))
             }
         }
-        XCTAssertTrue(dateLabels.contains(where: { text.contains($0) }), "Expected tomorrow's date: \(text)")
-        XCTAssertTrue(text.contains("\(hour):00") || text.contains("\(hour % 12):00 PM"),
-                      "Expected \(hour):00 in the detail picker: \(text)")
+        XCTAssertTrue(dateLabels.contains(where: { text.contains($0) }), "Expected the selected date: \(text)")
+        let minutes = String(format: "%02d", minute)
+        let twelveHour = hour % 12 == 0 ? 12 : hour % 12
+        let meridiem = hour < 12 ? "AM" : "PM"
+        XCTAssertTrue(text.contains("\(hour):\(minutes)") || text.contains("\(twelveHour):\(minutes) \(meridiem)"),
+                      "Expected \(hour):\(minutes) in the detail picker: \(text)")
     }
 
     private func openMemory(_ note: String, in app: XCUIApplication) {
@@ -569,6 +572,43 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(event.staticTexts["終日"].exists)
         XCTAssertTrue(event.staticTexts["架空の公園"].exists)
         XCTAssertTrue(event.staticTexts["詳細の保存テスト"].exists)
+    }
+
+    func testCalendarBandsAndTimeSlotDraft() {
+        let app = XCUIApplication()
+        app.launchEnvironment["HOUR_UI_TESTING"] = "1"
+        app.launchEnvironment["HOUR_RESET_SAMPLE"] = "1"
+        app.launchEnvironment["HOUR_CALENDAR_BAND_FIXTURE"] = "1"
+        app.launch()
+
+        let title = "架空の連日旅行"
+        let monthBand = app.buttons.matching(identifier: "monthEventBand").matching(NSPredicate(format: "label == %@", title)).firstMatch
+        revealEvent(monthBand, in: app)
+        monthBand.tap()
+        XCTAssertTrue(app.staticTexts["eventDetailTitle"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["eventDetailTitle"].label, title)
+        app.navigationBars["予定の詳細"].buttons["閉じる"].tap()
+
+        let calendar = Calendar(identifier: .gregorian)
+        let today = calendar.startOfDay(for: Date())
+        let weekday = calendar.component(.weekday, from: today)
+        let monday = calendar.date(byAdding: .day, value: -((weekday + 5) % 7), to: today)!
+        let mode = app.segmentedControls["calendarMode"]
+        for (label, day) in [("日", today), ("週", monday)] {
+            mode.buttons[label].tap()
+            if label == "週" {
+                XCTAssertTrue(app.buttons.matching(identifier: "weekEventBand").matching(NSPredicate(format: "label == %@", title)).firstMatch.waitForExistence(timeout: 10))
+            }
+            let date = calendar.dateComponents([.year, .month, .day], from: day)
+            let slot = app.buttons["timeSlot-\(date.year!)-\(date.month!)-\(date.day!)-3"]
+            revealEvent(slot, in: app)
+            slot.tap()
+            let start = app.cells.containing(.staticText, identifier: "開始").datePickers.firstMatch
+            assertDatePicker(start, day: day, hour: 1, minute: 30)
+            let end = app.cells.containing(.staticText, identifier: "終了").datePickers.firstMatch
+            assertDatePicker(end, day: day, hour: 2, minute: 30)
+            app.navigationBars["予定を追加"].buttons["キャンセル"].tap()
+        }
     }
 
     func testQuickAllDayCarriesPlaceAndTagToEventDetail() {

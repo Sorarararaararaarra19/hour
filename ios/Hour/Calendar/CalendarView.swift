@@ -7,6 +7,7 @@ struct CalendarView: View {
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .body) private var dayNumberHeight: CGFloat = 28
     @ScaledMetric(relativeTo: .body) private var hourHeight: CGFloat = 60
+    @ScaledMetric(relativeTo: .caption) private var bandHeight: CGFloat = 24
     @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestonesJSON = ""
@@ -14,11 +15,17 @@ struct CalendarView: View {
     @State private var showingMonthPicker = false
     @State private var selectedDay = Date()
     @State private var displayedMonth = Date()
-    @State private var showingEditor = false
+    @State private var newEventDraft: NewEventDraft?
     @State private var viewingEvent: HourEvent?
     @State private var today = Date()
     private var calendar: Calendar { MonthCalendar.gregorian() }
     private let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+    private struct NewEventDraft: Identifiable {
+        let day: Date
+        var suggestedStart: Date? = nil
+        var id: Date { suggestedStart ?? day }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,7 +56,7 @@ struct CalendarView: View {
         .background(theme.paper)
         .foregroundStyle(theme.ink)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button { showingEditor = true } label: { Label("予定を追加", systemImage: "plus") }
+            Button { newEventDraft = NewEventDraft(day: selectedDay) } label: { Label("予定を追加", systemImage: "plus") }
                 .buttonStyle(HourPrimaryButton())
                 .disabled(store.loadError != nil)
                 .opacity(store.loadError == nil ? 1 : 0.5)
@@ -57,8 +64,8 @@ struct CalendarView: View {
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .background(theme.paper)
         }
-        .sheet(isPresented: $showingEditor) {
-            EventEditorView(selectedDay: selectedDay) { event in
+        .sheet(item: $newEventDraft) { draft in
+            EventEditorView(selectedDay: draft.day, suggestedStart: draft.suggestedStart) { event in
                 selectedDay = event.start
                 displayedMonth = event.start
             }
@@ -101,10 +108,9 @@ struct CalendarView: View {
                         .foregroundStyle(index == 0 ? theme.rust : index == 6 ? theme.blue : theme.muted)
                 }
             }.background(theme.paper)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
-                ForEach(MonthCalendar.days(in: displayedMonth, calendar: calendar), id: \.self) { day in
-                    dayCell(day)
-                }
+            let dates = MonthCalendar.days(in: displayedMonth, calendar: calendar)
+            ForEach(Array(stride(from: 0, to: dates.count, by: 7)), id: \.self) { first in
+                monthWeek(Array(dates[first..<(first + 7)]))
             }
         }
         .background(theme.white)
@@ -112,11 +118,24 @@ struct CalendarView: View {
         .overlay { RoundedRectangle(cornerRadius: 12).stroke(theme.line) }
     }
 
-    private func dayCell(_ day: Date) -> some View {
+    private func monthWeek(_ days: [Date]) -> some View {
+        let entries = days.map { store.events(on: $0, calendar: calendar) }
+        let bands = MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar)
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(Array(days.enumerated()), id: \.element) { column, day in
+                    dayCell(day, entries: entries[column])
+                }
+            }
+            eventBands(bands, identifier: "monthEventBand")
+        }
+    }
+
+    private func dayCell(_ day: Date, entries: [HourEvent]) -> some View {
         let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
         let isToday = calendar.isDate(day, inSameDayAs: today)
         let inMonth = calendar.isDate(day, equalTo: displayedMonth, toGranularity: .month)
-        let entries = store.events(on: day, calendar: calendar)
+        let dots = entries.filter { !MonthCalendar.isMultiDay($0, calendar: calendar) }
         return Button {
             selectedDay = day
             if !inMonth { displayedMonth = day }
@@ -132,11 +151,12 @@ struct CalendarView: View {
                     .background(isToday ? theme.green : .clear, in: Circle())
                     .padding(.horizontal, 2)
                 HStack(spacing: 3) {
-                    ForEach(0..<min(entries.count, 3), id: \.self) { index in
-                        Circle().fill(eventColor(entries[index])).frame(width: 6, height: 6)
+                    ForEach(0..<min(dots.count, 3), id: \.self) { index in
+                        Circle().fill(eventColor(dots[index])).frame(width: 6, height: 6)
                     }
                 }.frame(height: 6)
-                if milestones(on: day).count > 0 { Text("♡").font(typography.font(.caption2)).foregroundStyle(theme.green) }
+                Text("♡").font(typography.font(.caption2)).foregroundStyle(theme.green)
+                    .opacity(milestones(on: day).isEmpty ? 0 : 1)
             }
             .frame(maxWidth: .infinity, minHeight: 56)
             .opacity(inMonth ? 1 : 0.45)
@@ -150,6 +170,40 @@ struct CalendarView: View {
         .accessibilityIdentifier("day-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
         .accessibilityLabel("\(day.formatted(.dateTime.year().month().day().weekday())), 予定\(entries.count)件")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    @ViewBuilder
+    private func eventBands(_ bands: [MonthCalendar.EventBand], identifier: String) -> some View {
+        if let lastLane = bands.map(\.lane).max() {
+            GeometryReader { geometry in
+                let columnWidth = geometry.size.width / 7
+                ForEach(Array(bands.enumerated()), id: \.offset) { _, band in
+                    Button { viewingEvent = band.event } label: {
+                        HStack(spacing: 3) {
+                            if band.continuesBefore { Image(systemName: "chevron.left").accessibilityHidden(true) }
+                            Text(band.event.title).lineLimit(1).minimumScaleFactor(0.65)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if band.continuesAfter { Image(systemName: "chevron.right").accessibilityHidden(true) }
+                        }
+                        .font(typography.font(.caption2).weight(.semibold))
+                        .foregroundStyle(theme.ink)
+                        .padding(.horizontal, 4)
+                        .frame(maxHeight: .infinity)
+                        .background(eventColor(band.event).opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                        .overlay(alignment: .top) { Rectangle().fill(eventColor(band.event)).frame(height: 2) }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: max(0, CGFloat(band.lastColumn - band.firstColumn + 1) * columnWidth - 4),
+                           height: bandHeight - 2)
+                    .offset(x: CGFloat(band.firstColumn) * columnWidth + 2, y: CGFloat(band.lane) * bandHeight + 1)
+                    .accessibilityIdentifier(identifier)
+                    .accessibilityLabel(band.event.title)
+                    .accessibilityValue(band.event.dateCaption(calendar: calendar))
+                }
+            }
+            .frame(height: bandHeight * CGFloat(lastLane + 1))
+        }
     }
 
     private var agenda: some View {
@@ -218,7 +272,12 @@ struct CalendarView: View {
         return (0..<(mode == "週" ? 7 : 1)).map { calendar.date(byAdding: .day, value: $0, to: start)! }
     }
     private var timePanel: some View {
-        VStack(spacing: 0) {
+        let days = timelineDays
+        let entries = days.map { store.events(on: $0, calendar: calendar) }
+        let weekly = mode == "週"
+        let width: CGFloat = weekly ? 140 : 280
+        let bands = weekly ? MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar) : []
+        return VStack(spacing: 0) {
             HStack {
                 Button { movePeriod(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.accessibilityLabel("前の期間")
                 Spacer()
@@ -228,44 +287,84 @@ struct CalendarView: View {
                 Button { movePeriod(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.accessibilityLabel("次の期間")
             }
             ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 0) {
-                    VStack(spacing: 0) {
-                        Text("時刻").frame(height: 100)
-                        ForEach(0..<24) { hour in Text("\(hour):00").font(typography.font(.caption)).frame(width: 48, height: hourHeight, alignment: .top) }
-                    }.foregroundStyle(theme.muted)
-                    ForEach(timelineDays, id: \.self) { day in timelineColumn(day) }
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 0) {
+                        Text("時刻").frame(width: 48, height: 100).foregroundStyle(theme.muted)
+                        ForEach(Array(days.enumerated()), id: \.element) { column, day in
+                            let allDay = entries[column].filter {
+                                $0.allDay == true && (!weekly || !MonthCalendar.isMultiDay($0, calendar: calendar))
+                            }
+                            timelineHeading(day, allDay: allDay).frame(width: width)
+                        }
+                    }
+                    if !bands.isEmpty {
+                        eventBands(bands, identifier: "weekEventBand")
+                            .frame(width: width * 7)
+                            .padding(.leading, 48)
+                    }
+                    HStack(alignment: .top, spacing: 0) {
+                        VStack(spacing: 0) {
+                            ForEach(0..<24) { hour in
+                                Text("\(hour):00").font(typography.font(.caption))
+                                    .frame(width: 48, height: hourHeight, alignment: .top)
+                            }
+                        }.foregroundStyle(theme.muted)
+                        ForEach(Array(days.enumerated()), id: \.element) { column, day in
+                            timelineColumn(day, entries: entries[column], width: width)
+                        }
+                    }
                 }
             }
         }.background(theme.white, in: RoundedRectangle(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).stroke(theme.line) }
     }
-    private func timelineColumn(_ day: Date) -> some View {
-        let entries = store.events(on: day, calendar: calendar)
+    private func timelineHeading(_ day: Date, allDay: [HourEvent]) -> some View {
+        VStack(spacing: 4) {
+            Button(day.formatted(.dateTime.month().day().weekday(.abbreviated))) { selectedDay = day }
+                .font(typography.font(.subheadline).bold()).foregroundStyle(dayColor(day))
+            ScrollView {
+                ForEach(milestones(on: day)) { Text($0.caption(on: day, calendar: calendar)).font(typography.font(.caption2)) }
+                ForEach(allDay) { event in
+                    Button(event.title) { viewingEvent = event }.font(typography.font(.caption)).foregroundStyle(eventColor(event))
+                }
+            }
+        }
+        .frame(height: 100).frame(maxWidth: .infinity)
+        .background(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.wash : theme.paper)
+        .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 0.5) }
+    }
+
+    private func timelineColumn(_ day: Date, entries: [HourEvent], width: CGFloat) -> some View {
         let timed = timelinePlacements(entries.filter { $0.allDay != true })
-        let width: CGFloat = mode == "週" ? 140 : 280
-        return VStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Button(day.formatted(.dateTime.month().day().weekday(.abbreviated))) { selectedDay = day }
-                    .font(typography.font(.subheadline).bold()).foregroundStyle(dayColor(day))
-                ScrollView {
-                    ForEach(milestones(on: day)) { Text($0.caption(on: day, calendar: calendar)).font(typography.font(.caption2)) }
-                    ForEach(entries.filter { $0.allDay == true }) { event in
-                        Button(event.title) { viewingEvent = event }.font(typography.font(.caption)).foregroundStyle(eventColor(event))
+        return ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                ForEach(0..<48) { slot in
+                    Group {
+                        if let start = MonthCalendar.timeSlot(slot, on: day, calendar: calendar) {
+                            Button {
+                                newEventDraft = NewEventDraft(day: day, suggestedStart: start)
+                            } label: {
+                                Color.clear.contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(store.loadError != nil)
+                            .accessibilityLabel("\(start.formatted(date: .abbreviated, time: .shortened))から予定を追加")
+                            .accessibilityIdentifier("timeSlot-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))-\(slot)")
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: width, height: hourHeight / 2)
+                    .overlay(alignment: .top) {
+                        if slot.isMultiple(of: 2) { Rectangle().fill(theme.line).frame(height: 0.5).allowsHitTesting(false) }
                     }
                 }
-            }.frame(height: 100).frame(maxWidth: .infinity).background(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.wash : theme.paper)
-            ZStack(alignment: .topLeading) {
-                VStack(spacing: 0) {
-                    ForEach(0..<24) { _ in
-                        Rectangle().fill(Color.clear).frame(height: hourHeight)
-                            .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 0.5) }
-                    }
-                }
+            }
+            if let interval = calendar.dateInterval(of: .day, for: day) {
                 ForEach(timed, id: \.event.id) { position in
                     let event = position.event
-                    let start = max(0, event.start.timeIntervalSince(day) / 3600)
-                    let next = calendar.date(byAdding: .day, value: 1, to: day)!
-                    let finish = min(next.timeIntervalSince(day) / 3600, event.end.timeIntervalSince(day) / 3600)
+                    let start = MonthCalendar.timelineHour(event.start, in: interval, calendar: calendar)
+                    let finish = MonthCalendar.timelineHour(event.end, in: interval, calendar: calendar)
                     Button { viewingEvent = event } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(event.title).font(typography.font(.caption).bold())
@@ -277,8 +376,10 @@ struct CalendarView: View {
                         .frame(width: (width - 8) / CGFloat(position.count), height: max(28, CGFloat(finish - start) * hourHeight))
                         .offset(x: CGFloat(position.lane) * ((width - 8) / CGFloat(position.count)) + 4, y: CGFloat(start) * hourHeight)
                 }
-            }.frame(width: width, height: 24 * hourHeight)
-        }.frame(width: width).overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 0.5) }
+            }
+        }
+        .frame(width: width, height: 24 * hourHeight)
+        .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 0.5).allowsHitTesting(false) }
     }
     private func movePeriod(_ offset: Int) {
         selectedDay = calendar.date(byAdding: .day, value: offset * (mode == "週" ? 7 : 1), to: selectedDay)!

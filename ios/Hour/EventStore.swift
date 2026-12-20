@@ -29,7 +29,18 @@ final class EventStore: ObservableObject {
                       let image = UIImage(contentsOfFile: url.path), let jpeg = image.jpegData(compressionQuality: 0.85) else {
                     throw LibraryError.invalidPhoto
                 }
-                library = try storage.seed(SampleData.library(), photo: jpeg)
+                var sample = SampleData.library()
+                #if DEBUG
+                let environment = ProcessInfo.processInfo.environment
+                if environment["HOUR_UI_TESTING"] == "1", environment["HOUR_CALENDAR_BAND_FIXTURE"] == "1" {
+                    let calendar = MonthCalendar.gregorian()
+                    let today = calendar.startOfDay(for: Date())
+                    let start = calendar.date(byAdding: .day, value: -7, to: today)!
+                    let end = calendar.date(byAdding: .day, value: 8, to: today)!
+                    sample.events.append(HourEvent(title: "架空の連日旅行", start: start, end: end, allDay: true))
+                }
+                #endif
+                library = try storage.seed(sample, photo: jpeg)
             }
         } catch {
             loadError = "保存データを読み込めませんでした。データ保護のため保存を停止しています。\n\(error.localizedDescription)"

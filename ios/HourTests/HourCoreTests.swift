@@ -21,6 +21,46 @@ final class HourCoreTests: XCTestCase {
         XCTAssertEqual(event.end, date(2026, 12, 14, 13))
     }
 
+    func testMultiDayBandsClipAcrossMonthAndWeekAndReuseLanes() {
+        let days = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: date(2026, 12, 27))! }
+        let continuing = HourEvent(title: "年越し", start: date(2026, 12, 26, 18), end: date(2027, 1, 4, 9))
+        let first = HourEvent(title: "前半", start: days[0], end: days[2], allDay: true)
+        let second = HourEvent(title: "後半", start: days[2], end: days[4], allDay: true)
+        let single = HourEvent(title: "1日だけ", start: days[0], end: days[1], allDay: true)
+        let events = [continuing, first, second, single]
+        let entries = days.map { day in events.compactMap { $0.occurrence(on: day, calendar: calendar) } }
+        let bands = MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar)
+        XCTAssertEqual(bands.map(\.event.title), ["年越し", "前半", "後半"])
+        XCTAssertEqual(bands.map(\.firstColumn), [0, 0, 2])
+        XCTAssertEqual(bands.map(\.lastColumn), [6, 1, 3])
+        XCTAssertEqual(bands.map(\.lane), [0, 1, 1])
+        XCTAssertEqual(bands.map(\.continuesBefore), [true, false, false])
+        XCTAssertEqual(bands.map(\.continuesAfter), [true, false, false])
+    }
+
+    func testMultiDayBandsKeepRepeatedOccurrencesSeparate() {
+        let days = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: date(2026, 12, 27))! }
+        let event = HourEvent(title: "連日の繰り返し", start: days[0], end: days[2], allDay: true,
+                              recurrence: EventRecurrence(kind: .custom, interval: 3, unit: .day))
+        let entries = days.map { day in [event.occurrence(on: day, calendar: calendar)].compactMap { $0 } }
+        let bands = MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar)
+        XCTAssertEqual(bands.map(\.firstColumn), [0, 3, 6])
+        XCTAssertEqual(bands.map(\.lastColumn), [1, 4, 6])
+        XCTAssertEqual(bands.map(\.continuesAfter), [false, false, true])
+    }
+
+    func testTimeSlotsFollowLocalClockOnDaylightSavingChange() throws {
+        let local = MonthCalendar.gregorian(timeZone: try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles")))
+        let day = try XCTUnwrap(local.date(from: DateComponents(year: 2026, month: 3, day: 8)))
+        XCTAssertNil(MonthCalendar.timeSlot(4, on: day, calendar: local))
+        XCTAssertNil(MonthCalendar.timeSlot(5, on: day, calendar: local))
+        XCTAssertNil(MonthCalendar.timeSlot(48, on: day, calendar: local))
+        let afternoon = try XCTUnwrap(MonthCalendar.timeSlot(27, on: day, calendar: local))
+        let interval = try XCTUnwrap(local.dateInterval(of: .day, for: day))
+        XCTAssertEqual(MonthCalendar.timelineHour(afternoon, in: interval, calendar: local), 13.5)
+        XCTAssertEqual(MonthCalendar.timelineHour(interval.end, in: interval, calendar: local), 24)
+    }
+
     func testEventMapLinksUseSavedPlaceAndEncodeLiteralPlus() throws {
         var event = HourEvent(title: "地図の確認", start: date(2026, 12, 20, 10), end: date(2026, 12, 20, 11))
         XCTAssertNil(event.appleMapsURL)

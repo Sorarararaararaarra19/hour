@@ -27,9 +27,9 @@ struct EventEditorView: View {
     private let original: HourEvent?
     private let selectedDay: Date
 
-    init(selectedDay: Date, event: HourEvent? = nil, onSave: @escaping (HourEvent) -> Void) {
+    init(selectedDay: Date, event: HourEvent? = nil, suggestedStart: Date? = nil, onSave: @escaping (HourEvent) -> Void) {
         let calendar = MonthCalendar.gregorian()
-        let date = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: selectedDay)!
+        let date = suggestedStart ?? calendar.date(bySettingHour: 9, minute: 0, second: 0, of: selectedDay)!
         _start = State(initialValue: event?.start ?? date)
         _end = State(initialValue: event?.end ?? calendar.date(byAdding: .hour, value: 1, to: date)!)
         if event?.allDay == true, let event {
@@ -42,7 +42,7 @@ struct EventEditorView: View {
         _tag = State(initialValue: event?.tag ?? -1)
         _recurrence = State(initialValue: event?.recurrence ?? EventRecurrence())
         _title = State(initialValue: event?.title ?? "")
-        _mode = State(initialValue: event == nil ? .quick : .details)
+        _mode = State(initialValue: event == nil && suggestedStart == nil ? .quick : .details)
         original = event
         self.selectedDay = selectedDay
         self.onSave = onSave
