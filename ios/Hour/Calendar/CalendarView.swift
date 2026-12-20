@@ -8,6 +8,8 @@ struct CalendarView: View {
     @ScaledMetric(relativeTo: .body) private var dayNumberHeight: CGFloat = 28
     @ScaledMetric(relativeTo: .body) private var hourHeight: CGFloat = 60
     @ScaledMetric(relativeTo: .caption) private var bandHeight: CGFloat = 24
+    @ScaledMetric(relativeTo: .caption2) private var monthBandHeight: CGFloat = 18
+    @ScaledMetric(relativeTo: .caption2) private var monthMarkerHeight: CGFloat = 10
     @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestonesJSON = ""
@@ -120,34 +122,40 @@ struct CalendarView: View {
 
     private func monthWeek(_ days: [Date]) -> some View {
         let entries = days.map { store.events(on: $0, calendar: calendar) }
-        let bands = MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar)
-        let bandSpace = eventBandAreaHeight(bands)
+        let bands = MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar).filter { $0.lane == 0 }
         return HStack(spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.element) { column, day in
-                dayCell(day, entries: entries[column], bandSpace: bandSpace)
+                let dots = entries[column].filter { event in
+                    !bands.contains {
+                        ($0.firstColumn...$0.lastColumn).contains(column) &&
+                            $0.event.id == event.id && $0.event.start == event.start
+                    }
+                }
+                dayCell(day, eventCount: entries[column].count, dots: dots)
             }
         }
         .overlay(alignment: .bottom) {
-            eventBands(bands, identifier: "monthEventBand")
+            eventBands(bands, identifier: "monthEventBand", laneHeight: monthBandHeight)
         }
     }
 
-    private func dayCell(_ day: Date, entries: [HourEvent], bandSpace: CGFloat) -> some View {
+    private func dayCell(_ day: Date, eventCount: Int, dots: [HourEvent]) -> some View {
         let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
         let isToday = calendar.isDate(day, inSameDayAs: today)
         let inMonth = calendar.isDate(day, equalTo: displayedMonth, toGranularity: .month)
-        let dots = entries.filter { !MonthCalendar.isMultiDay($0, calendar: calendar) }
+        let cellHeight = max(56, dayNumberHeight + monthMarkerHeight + monthBandHeight)
         return Button {
             selectedDay = day
             if !inMonth { displayedMonth = day }
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 0) {
                 // Use the full column width: a fixed 28pt badge truncates
                 // two-digit dates when Dynamic Type increases the body font.
                 Text(verbatim: "\(calendar.component(.day, from: day))")
                     .font(typography.font(.body)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.35)
-                    .frame(maxWidth: .infinity, minHeight: dayNumberHeight)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: dayNumberHeight)
                     .foregroundStyle(isToday ? theme.buttonText : dayColor(day))
                     .background(isToday ? theme.green : .clear, in: Circle())
                     .padding(.horizontal, 2)
@@ -155,14 +163,16 @@ struct CalendarView: View {
                     ForEach(0..<min(dots.count, 3), id: \.self) { index in
                         Circle().fill(eventColor(dots[index])).frame(width: 6, height: 6)
                     }
-                    Text("♡").font(typography.font(.caption2)).foregroundStyle(theme.green)
-                        .lineLimit(1).minimumScaleFactor(0.5)
-                        .opacity(milestones(on: day).isEmpty ? 0 : 1)
+                    if !milestones(on: day).isEmpty {
+                        Image(systemName: "heart").resizable().scaledToFit()
+                            .frame(width: monthMarkerHeight, height: monthMarkerHeight)
+                            .foregroundStyle(theme.green)
+                    }
                 }
+                .frame(height: monthMarkerHeight)
             }
-            .frame(maxWidth: .infinity, minHeight: bandSpace == 0 ? 56 : 44,
-                   alignment: bandSpace == 0 ? .center : .top)
-            .padding(.bottom, bandSpace)
+            .frame(maxWidth: .infinity)
+            .frame(height: cellHeight, alignment: .top)
             .opacity(inMonth ? 1 : 0.45)
             .background(isSelected ? theme.wash : inMonth ? theme.white : theme.paper)
             .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 0.5) }
@@ -172,17 +182,13 @@ struct CalendarView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("day-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
-        .accessibilityLabel("\(day.formatted(.dateTime.year().month().day().weekday())), 予定\(entries.count)件")
+        .accessibilityLabel("\(day.formatted(.dateTime.year().month().day().weekday())), 予定\(eventCount)件")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
-    private func eventBandAreaHeight(_ bands: [MonthCalendar.EventBand]) -> CGFloat {
-        bandHeight * CGFloat((bands.map(\.lane).max() ?? -1) + 1)
-    }
-
     @ViewBuilder
-    private func eventBands(_ bands: [MonthCalendar.EventBand], identifier: String) -> some View {
-        if !bands.isEmpty {
+    private func eventBands(_ bands: [MonthCalendar.EventBand], identifier: String, laneHeight: CGFloat) -> some View {
+        if let lastLane = bands.map(\.lane).max() {
             GeometryReader { geometry in
                 let columnWidth = geometry.size.width / 7
                 ForEach(Array(bands.enumerated()), id: \.offset) { _, band in
@@ -203,14 +209,14 @@ struct CalendarView: View {
                     }
                     .buttonStyle(.plain)
                     .frame(width: max(0, CGFloat(band.lastColumn - band.firstColumn + 1) * columnWidth - 4),
-                           height: bandHeight - 2)
-                    .offset(x: CGFloat(band.firstColumn) * columnWidth + 2, y: CGFloat(band.lane) * bandHeight + 1)
+                           height: laneHeight - 2)
+                    .offset(x: CGFloat(band.firstColumn) * columnWidth + 2, y: CGFloat(band.lane) * laneHeight + 1)
                     .accessibilityIdentifier(identifier)
                     .accessibilityLabel(band.event.title)
                     .accessibilityValue(band.event.dateCaption(calendar: calendar))
                 }
             }
-            .frame(height: eventBandAreaHeight(bands))
+            .frame(height: laneHeight * CGFloat(lastLane + 1))
         }
     }
 
@@ -308,7 +314,7 @@ struct CalendarView: View {
                         }
                     }
                     if !bands.isEmpty {
-                        eventBands(bands, identifier: "weekEventBand")
+                        eventBands(bands, identifier: "weekEventBand", laneHeight: bandHeight)
                             .frame(width: width * 7)
                             .padding(.leading, 48)
                     }

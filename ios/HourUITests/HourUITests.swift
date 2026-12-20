@@ -584,6 +584,18 @@ final class HourUITests: XCTestCase {
         let title = "架空の連日旅行"
         let monthBand = app.buttons.matching(identifier: "monthEventBand").matching(NSPredicate(format: "label == %@", title)).firstMatch
         revealEvent(monthBand, in: app)
+        let dayCells = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "day-"))
+            .allElementsBoundByIndex.filter { !$0.frame.isEmpty }
+        XCTAssertGreaterThanOrEqual(dayCells.count, 14)
+        let heights = dayCells.map { $0.frame.height }
+        let rowTops = Set(dayCells.map { $0.frame.minY }).sorted()
+        if let first = heights.first {
+            XCTAssertEqual(heights.max() ?? 0, heights.min() ?? 0, accuracy: 1)
+            for (upper, lower) in zip(rowTops, rowTops.dropFirst()) {
+                XCTAssertEqual(lower - upper, first, accuracy: 1,
+                               "Multi-day bands must not change month-grid row heights or spacing")
+            }
+        }
         let monthScreenshot = XCTAttachment(screenshot: app.screenshot())
         monthScreenshot.name = "calendar-month-bands"
         monthScreenshot.lifetime = .keepAlways
