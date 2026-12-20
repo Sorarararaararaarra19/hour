@@ -597,7 +597,13 @@ final class HourUITests: XCTestCase {
         for (label, day) in [("日", today), ("週", monday)] {
             mode.buttons[label].tap()
             if label == "週" {
-                XCTAssertTrue(app.buttons.matching(identifier: "weekEventBand").matching(NSPredicate(format: "label == %@", title)).firstMatch.waitForExistence(timeout: 10))
+                let weekBand = app.buttons.matching(identifier: "weekEventBand")
+                    .matching(NSPredicate(format: "label == %@", title)).firstMatch
+                XCTAssertTrue(weekBand.waitForExistence(timeout: 10))
+                let header = app.staticTexts["時刻"]
+                XCTAssertTrue(header.exists)
+                XCTAssertLessThan(weekBand.frame.minY - header.frame.midY, 44,
+                                  "The band belongs directly below the dates, above the all-day rows")
             }
             let date = calendar.dateComponents([.year, .month, .day], from: day)
             let slot = app.buttons["timeSlot-\(date.year!)-\(date.month!)-\(date.day!)-3"]
