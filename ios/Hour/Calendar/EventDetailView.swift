@@ -8,6 +8,7 @@ struct EventDetailView: View {
     @EnvironmentObject private var store: EventStore
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @State private var editingEvent: HourEvent?
+    @State private var showingMapOptions = false
     let occurrence: HourEvent
     let onSave: (HourEvent) -> Void
 
@@ -45,12 +46,17 @@ struct EventDetailView: View {
                                 Text(address).foregroundStyle(theme.muted)
                             }
                             if let appleURL = event.appleMapsURL, let googleURL = event.googleMapsURL {
-                                Menu {
-                                    Button("Appleマップ") { openURL(appleURL) }
-                                    Button("Google マップ") { openURL(googleURL) }
+                                Button {
+                                    showingMapOptions = true
                                 } label: {
                                     Label("地図で開く", systemImage: "map")
-                                }.accessibilityIdentifier("openEventMap")
+                                }
+                                .accessibilityIdentifier("openEventMap")
+                                .confirmationDialog("地図で開く", isPresented: $showingMapOptions, titleVisibility: .visible) {
+                                    Button("Appleマップ") { openURL(appleURL) }
+                                    Button("Google マップ") { openURL(googleURL) }
+                                    Button("キャンセル", role: .cancel) { }
+                                }
                             }
                         }.listRowBackground(theme.white)
                     }
@@ -95,5 +101,4 @@ extension HourEvent {
                                        time: .shortened)
         return start.formatted(date: .abbreviated, time: .shortened) + "–" + endCaption
     }
-
 }
