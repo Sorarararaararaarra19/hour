@@ -35,26 +35,43 @@ jobs:
                   candidates.append((tuple(map(int, match[1].split('.'))), str((app / 'Contents/Developer').resolve())))
           if not candidates:
               raise SystemExit('No installed stable Xcode 27; nothing will be downloaded')
-          developer = max(candidates)[1]
-          os.environ['DEVELOPER_DIR'] = developer
-          sdk = subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], text=True).strip()
-          devices = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '--json'], text=True))['devices']
           choices = []
-          for runtime, rows in devices.items():
-              match = re.search(r'\.iOS-(\d+(?:-\d+)*)$', runtime)
-              if not match:
+          for xcode_version, developer in sorted(candidates, reverse=True):
+              os.environ['DEVELOPER_DIR'] = developer
+              sdk = subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], text=True).strip()
+              try:
+                  destinations = subprocess.run(
+                      ['xcrun', 'xcodebuild', '-project', 'ios/Hour.xcodeproj', '-scheme', 'Hour', '-showdestinations'],
+                      text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+              except subprocess.TimeoutExpired:
+                  print(f'Xcode {xcode_version}: looking up destinations timed out')
                   continue
-              version = tuple(map(int, match[1].split('-')))
-              if version[0] != 27 or version > tuple(map(int, sdk.split('.'))):
+              available = destinations.stdout.split('Destinations incompatible', 1)[0].split('Ineligible destinations', 1)[0]
+              compatible_ids = set(re.findall(r'platform:\s*iOS Simulator,[^}\n]*?\bid:\s*([0-9A-Fa-f-]{36})\b', available))
+              if destinations.returncode != 0 or not compatible_ids:
+                  print(f'Xcode {xcode_version} / SDK {sdk}: no usable iPhone destinations\n{destinations.stdout}')
                   continue
-              for device in rows:
-                  if device.get('isAvailable') and device['name'].startswith('iPhone'):
-                      choices.append((version, device['name'], runtime, device))
+              devices = json.loads(subprocess.check_output(
+                  ['xcrun', 'simctl', 'list', 'devices', 'available', '--json'], text=True))['devices']
+              for runtime, rows in devices.items():
+                  match = re.search(r'\.iOS-(\d+(?:-\d+)*)$', runtime)
+                  if not match:
+                      continue
+                  version = tuple(map(int, match[1].split('-')))
+                  if version[0] != 27:
+                      continue
+                  for device in rows:
+                      if device.get('isAvailable') and device['name'].startswith('iPhone') and device['udid'] in compatible_ids:
+                          choices.append((version, xcode_version, device['name'], runtime, device, developer, sdk))
+              if any(choice[0][:2] == (27, 0) for choice in choices):
+                  break
           if not choices:
-              raise SystemExit('No installed compatible iOS 27 iPhone simulator; nothing will be downloaded')
+              raise SystemExit('No installed iOS 27 iPhone matched a destination available to the Hour scheme')
           # Prefer installed 27.0, closest to the reported physical iOS 27.0.1.
           closest = min(choice[0] for choice in choices)
-          version, name, runtime, device = sorted((c for c in choices if c[0] == closest), key=lambda x: x[1], reverse=True)[0]
+          version, _, name, runtime, device, developer, sdk = max(
+              (choice for choice in choices if choice[0] == closest), key=lambda choice: (choice[1], choice[2]))
+          os.environ['DEVELOPER_DIR'] = developer
           with open(os.environ['GITHUB_ENV'], 'a') as out:
               out.write('DEVELOPER_DIR=' + developer + '\nSIMULATOR_UDID=' + device['udid'] + '\n')
           evidence = {'name': name, 'runtime': runtime, 'sdk': sdk, 'developer': developer, 'udid': device['udid']}
