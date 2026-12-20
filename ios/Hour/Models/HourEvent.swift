@@ -14,6 +14,39 @@ struct HourEvent: Codable, Identifiable, Equatable {
     var recurrence: EventRecurrence? = nil
     var mapPlace: EventMapPlace? = nil
 
+    var appleMapsURL: URL? {
+        guard let placeName else { return nil }
+        var query = [URLQueryItem(name: "q", value: placeName)]
+        if let mapPlace, mapPlace.isValid {
+            query.append(URLQueryItem(name: "ll", value: "\(mapPlace.latitude),\(mapPlace.longitude)"))
+        }
+        return mapURL(host: "maps.apple.com", path: "/", query: query)
+    }
+
+    var googleMapsURL: URL? {
+        guard let placeName else { return nil }
+        // Google resolves the saved place name in its own search.
+        return mapURL(host: "www.google.com", path: "/maps/search/", query: [
+            URLQueryItem(name: "api", value: "1"),
+            URLQueryItem(name: "query", value: placeName)
+        ])
+    }
+
+    private var placeName: String? {
+        guard let value = place?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
+    }
+
+    private func mapURL(host: String, path: String, query: [URLQueryItem]) -> URL? {
+        var url = URLComponents()
+        url.scheme = "https"
+        url.host = host
+        url.path = path
+        url.queryItems = query
+        url.percentEncodedQuery = url.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return url.url
+    }
+
     func validated() throws -> HourEvent {
         var result = self
         result.title = title.trimmingCharacters(in: .whitespacesAndNewlines)

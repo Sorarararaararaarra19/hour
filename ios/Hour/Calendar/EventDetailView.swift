@@ -4,6 +4,7 @@ struct EventDetailView: View {
     @Environment(\.hourPalette) private var theme
     @Environment(\.hourTypography) private var typography
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @EnvironmentObject private var store: EventStore
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @State private var editingEvent: HourEvent?
@@ -43,9 +44,13 @@ struct EventDetailView: View {
                             if let address = event.mapPlace?.address, !address.isEmpty, address != place {
                                 Text(address).foregroundStyle(theme.muted)
                             }
-                            if let url = event.mapsURL {
-                                Link(destination: url) { Label("マップで開く", systemImage: "map") }
-                                    .accessibilityIdentifier("openEventMap")
+                            if let appleURL = event.appleMapsURL, let googleURL = event.googleMapsURL {
+                                Menu {
+                                    Button("Appleマップ") { openURL(appleURL) }
+                                    Button("Google マップ") { openURL(googleURL) }
+                                } label: {
+                                    Label("地図で開く", systemImage: "map")
+                                }.accessibilityIdentifier("openEventMap")
                             }
                         }.listRowBackground(theme.white)
                     }
@@ -91,16 +96,4 @@ extension HourEvent {
         return start.formatted(date: .abbreviated, time: .shortened) + "–" + endCaption
     }
 
-    var mapsURL: URL? {
-        guard let query = place?.trimmingCharacters(in: .whitespacesAndNewlines), !query.isEmpty else { return nil }
-        var url = URLComponents()
-        url.scheme = "https"
-        url.host = "maps.apple.com"
-        url.path = "/"
-        url.queryItems = [URLQueryItem(name: "q", value: query)]
-        if let mapPlace, mapPlace.isValid {
-            url.queryItems?.append(URLQueryItem(name: "ll", value: "\(mapPlace.latitude),\(mapPlace.longitude)"))
-        }
-        return url.url
-    }
 }

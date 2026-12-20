@@ -21,6 +21,31 @@ final class HourCoreTests: XCTestCase {
         XCTAssertEqual(event.end, date(2026, 12, 14, 13))
     }
 
+    func testEventMapLinksUseSavedPlaceAndEncodeLiteralPlus() throws {
+        var event = HourEvent(title: "地図の確認", start: date(2026, 12, 20, 10), end: date(2026, 12, 20, 11))
+        XCTAssertNil(event.appleMapsURL)
+        XCTAssertNil(event.googleMapsURL)
+        event.place = "  A+B & 東京 #1  "
+
+        let apple = try XCTUnwrap(URLComponents(url: XCTUnwrap(event.appleMapsURL), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(apple.host, "maps.apple.com")
+        XCTAssertEqual(apple.queryItems, [URLQueryItem(name: "q", value: "A+B & 東京 #1")])
+        XCTAssertTrue(apple.percentEncodedQuery?.contains("%2B") == true)
+
+        event.mapPlace = EventMapPlace(address: "架空の住所", latitude: 35, longitude: 139)
+        let appleWithCoordinates = try XCTUnwrap(URLComponents(url: XCTUnwrap(event.appleMapsURL), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(appleWithCoordinates.queryItems?.first { $0.name == "ll" }?.value, "35.0,139.0")
+
+        let google = try XCTUnwrap(URLComponents(url: XCTUnwrap(event.googleMapsURL), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(google.host, "www.google.com")
+        XCTAssertEqual(google.path, "/maps/search/")
+        XCTAssertEqual(google.queryItems, [
+            URLQueryItem(name: "api", value: "1"),
+            URLQueryItem(name: "query", value: "A+B & 東京 #1")
+        ])
+        XCTAssertTrue(google.percentEncodedQuery?.contains("%2B") == true)
+    }
+
     func testRelativeDayCrossesYear() throws {
         let event = try QuickEventParser.parse("明日11-13時 ランチ", now: date(2026, 12, 31), calendar: calendar)
         XCTAssertEqual(event.start, date(2027, 1, 1, 11))

@@ -590,7 +590,11 @@ final class HourUITests: XCTestCase {
         event.staticTexts["架空の旅行"].tap()
         XCTAssertTrue(app.staticTexts["eventDetailPlace"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["eventDetailPlace"].label, "架空の公園")
-        XCTAssertTrue(app.descendants(matching: .any)["openEventMap"].firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any)["eventDetailTag"].firstMatch.exists)
+        let mapMenu = app.buttons["openEventMap"]
+        XCTAssertTrue(mapMenu.waitForExistence(timeout: 10))
+        mapMenu.tap()
+        XCTAssertTrue(app.buttons["Appleマップ"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Google マップ"].exists)
     }
 }
