@@ -8,8 +8,8 @@ struct CalendarView: View {
     @ScaledMetric(relativeTo: .body) private var dayNumberHeight: CGFloat = 28
     @ScaledMetric(relativeTo: .body) private var hourHeight: CGFloat = 60
     @ScaledMetric(relativeTo: .caption) private var bandHeight: CGFloat = 24
-    @ScaledMetric(relativeTo: .caption2) private var monthBandHeight: CGFloat = 18
-    @ScaledMetric(relativeTo: .caption2) private var monthMarkerHeight: CGFloat = 10
+    @ScaledMetric(relativeTo: .caption2) private var scaledMonthBandHeight: CGFloat = 18
+    @ScaledMetric(relativeTo: .caption2) private var scaledMonthMarkerHeight: CGFloat = 10
     @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestonesJSON = ""
@@ -21,6 +21,8 @@ struct CalendarView: View {
     @State private var viewingEvent: HourEvent?
     @State private var today = Date()
     private var calendar: Calendar { MonthCalendar.gregorian() }
+    private var monthBandHeight: CGFloat { min(scaledMonthBandHeight, 24) }
+    private var monthMarkerHeight: CGFloat { min(scaledMonthMarkerHeight, 14) }
     private let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     private struct NewEventDraft: Identifiable {
@@ -136,6 +138,7 @@ struct CalendarView: View {
         }
         .overlay(alignment: .bottom) {
             eventBands(bands, identifier: "monthEventBand", laneHeight: monthBandHeight)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
     }
 

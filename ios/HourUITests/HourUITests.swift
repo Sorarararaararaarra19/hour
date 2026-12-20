@@ -442,18 +442,27 @@ final class HourUITests: XCTestCase {
             let app = XCUIApplication()
             app.launchEnvironment["HOUR_UI_TESTING"] = "1"
             app.launchEnvironment["HOUR_RESET_SAMPLE"] = "1"
+            app.launchEnvironment["HOUR_CALENDAR_BAND_FIXTURE"] = "1"
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", category]
             app.launch()
             XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
             let calendar = Calendar(identifier: .gregorian)
             let parts = calendar.dateComponents([.year, .month], from: Date())
+            let scroll = app.scrollViews.firstMatch
+            let footer = app.buttons["addEvent"]
             for number in [10, 20, 28] {
                 let day = app.buttons["day-\(parts.year!)-\(parts.month!)-\(number)"]
+                XCTAssertTrue(day.waitForExistence(timeout: 10))
                 for _ in 0..<12 {
-                    if day.exists && day.isHittable && day.frame.maxY < app.buttons["addEvent"].frame.minY { break }
-                    app.scrollViews.firstMatch.swipeUp()
+                    let frame = day.frame
+                    if day.isHittable && frame.minY > scroll.frame.minY && frame.maxY < footer.frame.minY { break }
+                    let above = frame.minY <= scroll.frame.minY
+                    let upper = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.35))
+                    let lower = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6))
+                    if above { upper.press(forDuration: 0.05, thenDragTo: lower) }
+                    else { lower.press(forDuration: 0.05, thenDragTo: upper) }
                 }
-                XCTAssertTrue(day.exists && day.isHittable)
+                XCTAssertTrue(day.isHittable, "\(category), day \(number), frame \(day.frame)")
                 day.tap()
                 XCTAssertTrue(day.isSelected)
                 let screenshot = day.screenshot()
