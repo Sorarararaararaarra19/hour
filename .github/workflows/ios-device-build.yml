@@ -7,6 +7,7 @@ on:
       - '.github/workflows/ios-device-build.yml'
       - 'ci/ios-device/**'
       - 'ios/Hour/**'
+      - 'ios/HourWidgets/**'
       - 'ios/Hour.xcodeproj/**'
   workflow_dispatch:
 
