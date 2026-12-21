@@ -331,13 +331,21 @@ final class HourUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 3))
         app.tabBars.buttons["設定"].tap()
-        for name in ["ウィジェット", "写真のバックアップ", "機種変更時の復元", "外部カレンダー連携", "アカウント", "招待", "端末間同期"] {
-            let label = app.buttons["planned-\(name)"]
+        let entries = ["planned-ウィジェット", "backupSettings", "planned-外部カレンダー連携",
+                       "planned-アカウント", "planned-招待", "planned-端末間同期"]
+        for identifier in entries {
+            let label = app.buttons[identifier]
             for _ in 0..<12 {
                 if label.exists && label.isHittable { break }
                 app.swipeUp()
             }
-            XCTAssertTrue(label.exists && label.isHittable, "The planned setting must be reachable: \(name)")
+            XCTAssertTrue(label.exists && label.isHittable, "The setting must be reachable: \(identifier)")
+            if identifier == "backupSettings" {
+                label.tap()
+                XCTAssertTrue(app.buttons["バックアップを書き出す"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.buttons["ファイルから復元する"].exists)
+                app.navigationBars["バックアップと復元"].buttons["設定"].tap()
+            }
         }
     }
 
@@ -605,6 +613,10 @@ final class HourUITests: XCTestCase {
             XCTAssertGreaterThan(bandRow.frame.maxY - bandFrame.maxY, 6,
                                  "Keep space between the month band and the next row")
         }
+        let overflowDay = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND value == %@", "day-", "帯に収まらない連日予定1件"
+        )).firstMatch
+        XCTAssertTrue(overflowDay.exists)
         if let first = heights.first {
             XCTAssertEqual(heights.max() ?? 0, heights.min() ?? 0, accuracy: 1)
             for (upper, lower) in zip(rowTops, rowTops.dropFirst()) {
@@ -620,6 +632,8 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["eventDetailTitle"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["eventDetailTitle"].label, title)
         app.navigationBars["予定の詳細"].buttons["閉じる"].tap()
+        let overlappingEvent = app.buttons.containing(.staticText, identifier: "架空の連日合宿").firstMatch
+        XCTAssertTrue(overlappingEvent.exists)
 
         let calendar = Calendar(identifier: .gregorian)
         let today = calendar.startOfDay(for: Date())

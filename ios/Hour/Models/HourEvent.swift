@@ -13,6 +13,12 @@ struct HourEvent: Codable, Identifiable, Equatable {
     var tag: Int? = nil
     var recurrence: EventRecurrence? = nil
     var mapPlace: EventMapPlace? = nil
+    var excludedOccurrenceIndices: Set<Int>? = nil
+
+    var isRecurring: Bool {
+        guard let rule = recurrence else { return false }
+        return rule.kind != .none && rule.isValid
+    }
 
     var appleMapsURL: URL? {
         guard let placeName else { return nil }
@@ -56,6 +62,7 @@ struct HourEvent: Codable, Identifiable, Equatable {
         guard end > start else { throw HourError.invalidRange }
         guard (note?.count ?? 0) <= 3000, (place?.count ?? 0) <= 150,
               mapPlace?.isValid != false,
+              excludedOccurrenceIndices?.allSatisfy({ $0 >= 0 }) != false,
               tag == nil || (0..<12).contains(tag!),
               recurrence == nil || recurrence!.isValid else { throw HourError.invalidDetails }
         return result
@@ -63,6 +70,18 @@ struct HourEvent: Codable, Identifiable, Equatable {
 
     func occurs(on day: Date, calendar: Calendar) -> Bool {
         occurrence(on: day, calendar: calendar) != nil
+    }
+
+    func recurrenceIndex(of occurrenceStart: Date, calendar: Calendar) -> Int? {
+        guard let rule = recurrence, isRecurring, occurrenceStart >= start else { return nil }
+        let (unit, step) = rule.step
+        let days = calendar.dateComponents([unit], from: calendar.startOfDay(for: start),
+                                           to: calendar.startOfDay(for: occurrenceStart))
+        guard let distance = days.value(for: unit), distance.isMultiple(of: step) else { return nil }
+        let index = distance / step
+        guard calendar.date(byAdding: unit, value: distance, to: start) == occurrenceStart,
+              excludedOccurrenceIndices?.contains(index) != true else { return nil }
+        return index
     }
 
     func occurrence(on day: Date, calendar: Calendar) -> HourEvent? {
@@ -78,6 +97,7 @@ struct HourEvent: Codable, Identifiable, Equatable {
         let lower = max(0, (calendar.dateComponents([unit], from: first, to: earliest).value(for: unit) ?? 0) / step - 1)
         let upper = max(0, (calendar.dateComponents([unit], from: first, to: interval.start).value(for: unit) ?? 0) / step + 1)
         for index in (lower...upper).reversed() {
+            if excludedOccurrenceIndices?.contains(index) == true { continue }
             guard let date = calendar.date(byAdding: unit, value: index * step, to: start) else { continue }
             // As in the Web version, monthly/yearly rules skip absent dates.
             if (unit == .month || unit == .year), calendar.component(.day, from: date) != calendar.component(.day, from: start) { continue }

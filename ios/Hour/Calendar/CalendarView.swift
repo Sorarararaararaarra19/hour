@@ -124,16 +124,13 @@ struct CalendarView: View {
 
     private func monthWeek(_ days: [Date]) -> some View {
         let entries = days.map { store.events(on: $0, calendar: calendar) }
-        let bands = MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar).filter { $0.lane == 0 }
+        let allBands = MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar)
+        let bands = allBands.filter { $0.lane == 0 }
         return HStack(spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.element) { column, day in
-                let dots = entries[column].filter { event in
-                    !bands.contains {
-                        ($0.firstColumn...$0.lastColumn).contains(column) &&
-                            $0.event.id == event.id && $0.event.start == event.start
-                    }
-                }
-                dayCell(day, eventCount: entries[column].count, dots: dots, hasBand: !bands.isEmpty)
+                let dots = entries[column].filter { !MonthCalendar.isMultiDay($0, calendar: calendar) }
+                let overflow = allBands.filter { $0.lane > 0 && ($0.firstColumn...$0.lastColumn).contains(column) }.count
+                dayCell(day, eventCount: entries[column].count, dots: dots, overflow: overflow, hasBand: !bands.isEmpty)
             }
         }
         .overlay(alignment: .top) {
@@ -143,10 +140,12 @@ struct CalendarView: View {
         }
     }
 
-    private func dayCell(_ day: Date, eventCount: Int, dots: [HourEvent], hasBand: Bool) -> some View {
+    private func dayCell(_ day: Date, eventCount: Int, dots: [HourEvent], overflow: Int, hasBand: Bool) -> some View {
         let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
         let isToday = calendar.isDate(day, inSameDayAs: today)
         let inMonth = calendar.isDate(day, equalTo: displayedMonth, toGranularity: .month)
+        let hasMilestone = !milestones(on: day).isEmpty
+        let dotLimit = overflow > 0 ? (hasMilestone ? 1 : 2) : 3
         let cellHeight = max(56, dayNumberHeight + monthMarkerHeight + monthBandHeight)
         return Button {
             selectedDay = day
@@ -164,16 +163,24 @@ struct CalendarView: View {
                     .background(isToday ? theme.green : .clear, in: Circle())
                     .padding(.horizontal, 2)
                 HStack(spacing: 3) {
-                    ForEach(0..<min(dots.count, 3), id: \.self) { index in
+                    ForEach(0..<min(dots.count, dotLimit), id: \.self) { index in
                         Circle().fill(eventColor(dots[index])).frame(width: 6, height: 6)
                     }
-                    if !milestones(on: day).isEmpty {
+                    if hasMilestone {
                         Image(systemName: "heart").resizable().scaledToFit()
                             .frame(width: monthMarkerHeight, height: monthMarkerHeight)
                             .foregroundStyle(theme.green)
                     }
+                    if overflow > 0 {
+                        Text(verbatim: overflow > 99 ? "+99+" : "+\(overflow)")
+                            .font(typography.font(.caption2).weight(.semibold))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                            .foregroundStyle(theme.muted)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    }
                 }
                 .frame(height: monthMarkerHeight)
+                .padding(.horizontal, 2)
                 .padding(.top, hasBand ? monthBandHeight : 0)
             }
             .frame(maxWidth: .infinity)
@@ -188,6 +195,7 @@ struct CalendarView: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("day-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
         .accessibilityLabel("\(day.formatted(.dateTime.year().month().day().weekday())), 予定\(eventCount)件")
+        .accessibilityValue(overflow > 0 ? "帯に収まらない連日予定\(overflow)件" : "")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
@@ -287,7 +295,7 @@ struct CalendarView: View {
     }
     private func dayColor(_ date: Date) -> Color {
         let day = calendar.component(.weekday, from: date)
-        let holiday = MonthCalendar.isWebHoliday(date, calendar: calendar)
+        let holiday = MonthCalendar.isJapaneseHoliday(date, calendar: calendar)
         if day == 1 || day == 7 || holiday {
             if holidayTheme { return theme.green }
             return day == 7 && !holiday ? theme.blue : theme.rust

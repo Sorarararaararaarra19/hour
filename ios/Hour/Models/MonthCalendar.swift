@@ -86,15 +86,43 @@ enum MonthCalendar {
         return hour + minute / 60 + second / 3600
     }
 
-    // Same 2026–2027 holiday data as the existing Web app. No network request.
-    static func isWebHoliday(_ date: Date, calendar: Calendar) -> Bool {
+    static func isJapaneseHoliday(_ date: Date, calendar: Calendar) -> Bool {
         let year = calendar.component(.year, from: date)
-        guard year == 2026 || year == 2027 else { return false }
+        guard (2026...2050).contains(year) else { return false }
+        if isNationalHoliday(date, calendar: calendar) { return true }
+        guard var previous = calendar.date(byAdding: .day, value: -1, to: date),
+              let next = calendar.date(byAdding: .day, value: 1, to: date),
+              calendar.component(.weekday, from: date) != 1 else { return false }
+        if isNationalHoliday(previous, calendar: calendar), isNationalHoliday(next, calendar: calendar) {
+            return true
+        }
+        while isNationalHoliday(previous, calendar: calendar) {
+            if calendar.component(.weekday, from: previous) == 1 { return true }
+            guard let earlier = calendar.date(byAdding: .day, value: -1, to: previous) else { break }
+            previous = earlier
+        }
+        return false
+    }
+
+    // Cabinet Office holidays and NAOJ equinox forecasts through 2050.
+    // https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html
+    // https://www.nao.ac.jp/faq/a0301.html
+    private static func isNationalHoliday(_ date: Date, calendar: Calendar) -> Bool {
+        let year = calendar.component(.year, from: date)
         let month = calendar.component(.month, from: date)
         let day = calendar.component(.day, from: date)
-        let key = month * 100 + day
-        let fixed: Set<Int> = [101,211,223,429,503,504,505,811,923,1103,1123]
-        let extra: Set<Int> = year == 2026 ? [112,320,506,720,921,922,1012] : [111,321,322,719,920,1011]
-        return fixed.contains(key) || extra.contains(key)
+        if fixedHolidays.contains(month * 100 + day) { return true }
+        if month == 3 { return day == (lateSpringEquinoxYears.contains(year) ? 21 : 20) }
+        if month == 9, day == (earlyAutumnEquinoxYears.contains(year) ? 22 : 23) { return true }
+        guard calendar.component(.weekday, from: date) == 2 else { return false }
+        switch month {
+        case 1, 10: return (8...14).contains(day)
+        case 7, 9: return (15...21).contains(day)
+        default: return false
+        }
     }
+
+    private static let fixedHolidays: Set<Int> = [101, 211, 223, 429, 503, 504, 505, 811, 1103, 1123]
+    private static let lateSpringEquinoxYears: Set<Int> = [2027, 2031, 2035, 2039, 2043, 2047]
+    private static let earlyAutumnEquinoxYears: Set<Int> = [2028, 2032, 2036, 2040, 2044, 2045, 2048, 2049]
 }

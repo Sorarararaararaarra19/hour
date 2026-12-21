@@ -1,5 +1,59 @@
 import Foundation
 
+struct LibraryBackup: Codable {
+    static let maximumPhotoBytes = 96 * 1024 * 1024
+    static let maximumFileBytes = 128 * 1024 * 1024
+    private(set) var version = 1
+    let library: HourLibrary
+    let photos: [String: Data]
+
+    init(library: HourLibrary, photos: [String: Data]) {
+        self.library = library
+        self.photos = photos
+    }
+
+    func validatedLibrary() throws -> HourLibrary {
+        guard version == 1 else { throw LibraryError.unsupportedVersion }
+        let valid = try library.validated()
+        guard Set(valid.memories.compactMap(\.photoFilename)) == Set(photos.keys) else {
+            throw LibraryError.invalidBackup
+        }
+        var totalBytes = 0
+        for photo in photos.values {
+            guard !photo.isEmpty, photo.count <= LibraryStorage.maximumPhotoBytes else {
+                throw LibraryError.invalidPhoto
+            }
+            totalBytes += photo.count
+            guard totalBytes <= Self.maximumPhotoBytes else { throw LibraryError.backupTooLarge }
+        }
+        return valid
+    }
+
+    func encoded() throws -> Data {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        let data = try encoder.encode(self)
+        guard data.count <= Self.maximumFileBytes else { throw LibraryError.backupTooLarge }
+        return data
+    }
+
+    static func read(from url: URL) throws -> LibraryBackup {
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values.isRegularFile == true, let size = values.fileSize else { throw LibraryError.invalidBackup }
+        guard size <= maximumFileBytes else { throw LibraryError.backupTooLarge }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        guard let data = try handle.read(upToCount: maximumFileBytes + 1), !data.isEmpty else {
+            throw LibraryError.invalidBackup
+        }
+        guard data.count <= maximumFileBytes else { throw LibraryError.backupTooLarge }
+        guard let backup = try? PropertyListDecoder().decode(Self.self, from: data) else {
+            throw LibraryError.invalidBackup
+        }
+        return backup
+    }
+}
+
 struct LibraryStorage {
     static let maximumPhotoBytes = 12 * 1024 * 1024
     let directory: URL
@@ -32,6 +86,50 @@ struct LibraryStorage {
         try data.write(to: archiveURL, options: .atomic)
     }
 
+    func backup(of library: HourLibrary) throws -> LibraryBackup {
+        let library = try library.validated()
+        var photos: [String: Data] = [:]
+        var totalBytes = 0
+        for memory in library.memories {
+            guard let name = memory.photoFilename, let url = photoURL(for: memory) else { continue }
+            guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                  size > 0, size <= Self.maximumPhotoBytes else { throw LibraryError.invalidPhoto }
+            totalBytes += size
+            guard totalBytes <= LibraryBackup.maximumPhotoBytes else { throw LibraryError.backupTooLarge }
+            photos[name] = try Data(contentsOf: url)
+        }
+        return LibraryBackup(library: library, photos: photos)
+    }
+
+    func restoring(_ backup: LibraryBackup, into library: HourLibrary) throws -> HourLibrary {
+        let incoming = try backup.validatedLibrary()
+        let eventIDs = Set(library.events.map(\.id))
+        let memoryIDs = Set(library.memories.map(\.id))
+        var next = library
+        next.events += incoming.events.filter { !eventIDs.contains($0.id) }
+        let additions = incoming.memories.filter { !memoryIDs.contains($0.id) }
+        guard next.events.count != library.events.count || !additions.isEmpty else { return library }
+        var written: [URL] = []
+        do {
+            for var memory in additions {
+                if let name = memory.photoFilename, let photo = backup.photos[name] {
+                    // Use a fresh filename so an unreferenced file from a prior operation cannot be overwritten.
+                    memory.photoFilename = memory.id.uuidString + "-" + UUID().uuidString + ".jpg"
+                    guard let url = photoURL(for: memory) else { throw LibraryError.invalidPhoto }
+                    try FileManager.default.createDirectory(at: photosURL, withIntermediateDirectories: true)
+                    try photo.write(to: url, options: .atomic)
+                    written.append(url)
+                }
+                next.memories.append(memory)
+            }
+            try save(next)
+            return next
+        } catch {
+            for url in written { try? FileManager.default.removeItem(at: url) }
+            throw error
+        }
+    }
+
     func savingEvent(_ event: HourEvent, editing: Bool, in library: HourLibrary) throws -> HourLibrary {
         let event = try event.validated()
         var next = library
@@ -39,6 +137,25 @@ struct LibraryStorage {
             guard let index = next.events.firstIndex(where: { $0.id == event.id }) else { throw LibraryError.missingRecord }
             next.events[index] = event
         } else { next.events.append(event) }
+        try save(next)
+        return next
+    }
+
+    func changingOccurrence(in library: HourLibrary, seriesID: UUID, start: Date, replacement: HourEvent?,
+                            calendar: Calendar) throws -> HourLibrary {
+        var next = library
+        guard let seriesIndex = library.events.firstIndex(where: { $0.id == seriesID }),
+              let index = library.events[seriesIndex].recurrenceIndex(of: start, calendar: calendar) else {
+            throw LibraryError.missingRecord
+        }
+        var exclusions = next.events[seriesIndex].excludedOccurrenceIndices ?? []
+        exclusions.insert(index)
+        next.events[seriesIndex].excludedOccurrenceIndices = exclusions
+        if var replacement {
+            replacement.recurrence = nil
+            replacement.excludedOccurrenceIndices = nil
+            next.events.append(replacement)
+        }
         try save(next)
         return next
     }

@@ -43,6 +43,61 @@ final class LibraryStorageTests: XCTestCase {
         XCTAssertThrowsError(try disk.savingEvent(event, editing: false, in: library))
     }
 
+    func testChangeAndDeleteOneRecurringOccurrenceSurvivesRelaunch() throws {
+        let disk = storage()
+        let calendar = MonthCalendar.gregorian(timeZone: try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo")))
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2028, month: 1, day: 31, hour: 10)))
+        let series = HourEvent(title: "架空の定例", start: start, end: start.addingTimeInterval(3600),
+                               recurrence: EventRecurrence(kind: .monthly))
+        let library = try disk.savingEvent(series, editing: false, in: HourLibrary())
+        let march = try XCTUnwrap(calendar.date(byAdding: .month, value: 2, to: start))
+        let may = try XCTUnwrap(calendar.date(byAdding: .month, value: 4, to: start))
+        let july = try XCTUnwrap(calendar.date(byAdding: .month, value: 6, to: start))
+        let edited = HourEvent(title: "この回だけ変更", start: march.addingTimeInterval(3600),
+                               end: march.addingTimeInterval(7200))
+        var changed = try disk.changingOccurrence(in: library, seriesID: series.id, start: march,
+                                                  replacement: edited, calendar: calendar)
+        changed = try disk.changingOccurrence(in: changed, seriesID: series.id, start: may,
+                                              replacement: nil, calendar: calendar)
+        let reloaded = try XCTUnwrap(disk.load())
+        let recurring = try XCTUnwrap(reloaded.events.first { $0.id == series.id })
+        XCTAssertEqual(changed, reloaded)
+        XCTAssertTrue(recurring.occurs(on: start, calendar: calendar))
+        XCTAssertFalse(recurring.occurs(on: march, calendar: calendar))
+        XCTAssertFalse(recurring.occurs(on: may, calendar: calendar))
+        XCTAssertTrue(recurring.occurs(on: july, calendar: calendar))
+        XCTAssertEqual(reloaded.events.last, edited)
+        XCTAssertThrowsError(try disk.changingOccurrence(in: reloaded, seriesID: series.id, start: march,
+                                                         replacement: edited, calendar: calendar))
+        XCTAssertEqual(try disk.load(), reloaded)
+    }
+
+    func testBackupRoundTripMergesWithoutOverwritingOrDuplicating() throws {
+        let source = storage()
+        let target = storage()
+        let start = Date()
+        let event = HourEvent(title: "架空の予定", start: start, end: start.addingTimeInterval(3600))
+        let memory = MemoryEntry(date: start, note: "架空のメモ")
+        var original = try source.savingEvent(event, editing: false, in: HourLibrary())
+        original = try source.savingMemory(memory, photo: .replace(photo), editing: false, in: original)
+        let backupFile = source.directory.appendingPathComponent("backup.plist")
+        try source.backup(of: original).encoded().write(to: backupFile)
+        let backup = try LibraryBackup.read(from: backupFile)
+        var local = event
+        local.title = "端末側で変更した予定"
+        let before = try target.savingEvent(local, editing: false, in: HourLibrary())
+        let restored = try target.restoring(backup, into: before)
+        XCTAssertEqual(restored.events, [local])
+        XCTAssertEqual(restored.memories.map(\.note), [memory.note])
+        let restoredPhoto = try XCTUnwrap(restored.memories.first.flatMap(target.photoURL(for:)))
+        XCTAssertEqual(try Data(contentsOf: restoredPhoto), photo)
+        XCTAssertEqual(try target.restoring(backup, into: restored), restored)
+        XCTAssertEqual(try target.load(), restored)
+        let incomplete = LibraryBackup(library: original, photos: [:])
+        XCTAssertThrowsError(try target.restoring(incomplete, into: restored))
+        XCTAssertEqual(try target.load(), restored)
+    }
+
     func testMissingEditTargetIsRejected() throws {
         let disk = storage()
         let event = HourEvent(title: "予定", start: Date(), end: Date().addingTimeInterval(3600))

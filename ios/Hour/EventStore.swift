@@ -38,6 +38,8 @@ final class EventStore: ObservableObject {
                     let start = calendar.date(byAdding: .day, value: -7, to: today)!
                     let end = calendar.date(byAdding: .day, value: 8, to: today)!
                     sample.events.append(HourEvent(title: "架空の連日旅行", start: start, end: end, allDay: true))
+                    let overlap = calendar.date(byAdding: .day, value: 3, to: today)!
+                    sample.events.append(HourEvent(title: "架空の連日合宿", start: today, end: overlap, allDay: true))
                 }
                 #endif
                 library = try storage.seed(sample, photo: jpeg)
@@ -52,12 +54,30 @@ final class EventStore: ObservableObject {
         library = try storage.savingEvent(event, editing: editing, in: library)
     }
 
+    func changeOccurrence(_ occurrence: HourEvent, replacement: HourEvent?) throws {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        library = try storage.changingOccurrence(in: library, seriesID: occurrence.id, start: occurrence.start,
+                                                 replacement: replacement, calendar: MonthCalendar.gregorian())
+    }
+
     func saveMemory(_ entry: MemoryEntry, photo: PhotoChange, editing: Bool) throws {
         guard loadError == nil, let storage else { throw HourError.unreadableStorage }
         library = try storage.savingMemory(entry, photo: photo, editing: editing, in: library)
     }
 
     func photoURL(for entry: MemoryEntry) -> URL? { storage?.photoURL(for: entry) }
+
+    func backupData() throws -> Data {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        return try storage.backup(of: library).encoded()
+    }
+
+    func restore(_ backup: LibraryBackup) throws -> (events: Int, memories: Int) {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        let before = library
+        library = try storage.restoring(backup, into: before)
+        return (library.events.count - before.events.count, library.memories.count - before.memories.count)
+    }
 
     func deleteEvent(_ id: UUID) throws {
         guard loadError == nil, let storage else { throw HourError.unreadableStorage }

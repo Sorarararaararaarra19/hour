@@ -8,6 +8,22 @@ import SwiftUI
 #endif
 
 final class HourCoreTests: XCTestCase {
+    func testJapaneseHolidaysIncludeSubstitutesAndCitizensHoliday() throws {
+        let calendar = MonthCalendar.gregorian(timeZone: try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo")))
+        func isHoliday(_ year: Int, _ month: Int, _ day: Int) throws -> Bool {
+            let date = try XCTUnwrap(calendar.date(from: DateComponents(year: year, month: month, day: day)))
+            return MonthCalendar.isJapaneseHoliday(date, calendar: calendar)
+        }
+        XCTAssertTrue(try isHoliday(2026, 5, 6))
+        XCTAssertTrue(try isHoliday(2026, 9, 22))
+        XCTAssertTrue(try isHoliday(2027, 3, 22))
+        XCTAssertTrue(try isHoliday(2028, 1, 10))
+        XCTAssertTrue(try isHoliday(2028, 9, 22))
+        XCTAssertFalse(try isHoliday(2028, 9, 23))
+        XCTAssertTrue(try isHoliday(2029, 9, 24))
+        XCTAssertTrue(try isHoliday(2050, 3, 21))
+        XCTAssertFalse(try isHoliday(2051, 3, 20))
+    }
     private let calendar = MonthCalendar.gregorian(timeZone: TimeZone(identifier: "Asia/Tokyo")!)
 
     private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {

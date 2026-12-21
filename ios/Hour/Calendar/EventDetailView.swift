@@ -7,16 +7,18 @@ struct EventDetailView: View {
     @Environment(\.openURL) private var openURL
     @EnvironmentObject private var store: EventStore
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
-    @State private var editingEvent: HourEvent?
+    @State private var editingEvent: EditTarget?
     @State private var showingMapOptions = false
     let occurrence: HourEvent
     let onSave: (HourEvent) -> Void
 
-    private var original: HourEvent? { store.events.first { $0.id == occurrence.id } }
-    private var isRecurring: Bool {
-        guard let kind = original?.recurrence?.kind else { return false }
-        return kind != .none
+    private struct EditTarget: Identifiable {
+        let event: HourEvent
+        let singleOccurrence: Bool
+        var id: UUID { event.id }
     }
+
+    private var original: HourEvent? { store.events.first { $0.id == occurrence.id } }
     private var event: HourEvent? {
         guard let original else { return nil }
         return original.occurrence(on: occurrence.start, calendar: MonthCalendar.gregorian()) ?? original
@@ -73,16 +75,28 @@ struct EventDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(isRecurring ? "シリーズを編集" : "編集") {
-                        editingEvent = original
-                    }.disabled(original == nil || store.loadError != nil).accessibilityIdentifier("editEvent")
+                    if let original, original.isRecurring {
+                        Menu("編集") {
+                            if let event, original.recurrenceIndex(of: event.start, calendar: MonthCalendar.gregorian()) != nil {
+                                Button("この回だけ") { editingEvent = EditTarget(event: event, singleOccurrence: true) }
+                            }
+                            Button("シリーズ全体") { editingEvent = EditTarget(event: original, singleOccurrence: false) }
+                        }.disabled(store.loadError != nil).accessibilityIdentifier("editEvent")
+                    } else {
+                        Button("編集") {
+                            if let original { editingEvent = EditTarget(event: original, singleOccurrence: false) }
+                        }.disabled(original == nil || store.loadError != nil).accessibilityIdentifier("editEvent")
+                    }
                 }
             }
             .sheet(item: $editingEvent, onDismiss: {
-                if original == nil { dismiss() }
-            }) { original in
-                // An occurrence is viewed at its actual date, while edits apply to the saved series.
-                EventEditorView(selectedDay: original.start, event: original, onSave: onSave)
+                guard let original else { dismiss(); return }
+                if original.isRecurring && original.recurrenceIndex(of: occurrence.start, calendar: MonthCalendar.gregorian()) == nil {
+                    dismiss()
+                }
+            }) { target in
+                EventEditorView(selectedDay: target.event.start, event: target.event,
+                                editingSingleOccurrence: target.singleOccurrence, onSave: onSave)
             }
         }
     }

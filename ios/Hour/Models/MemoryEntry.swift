@@ -75,7 +75,7 @@ struct Milestone: Codable, Identifiable, Equatable {
 
 enum LibraryError: LocalizedError {
     case emptyMemory, noteTooLong, invalidPhoto, photoTooLarge, missingRecord
-    case unsupportedVersion, duplicateID, missingPhoto
+    case unsupportedVersion, duplicateID, missingPhoto, invalidBackup, backupTooLarge
     var errorDescription: String? {
         switch self {
         case .emptyMemory: return "写真かメモを追加してください。"
@@ -86,6 +86,8 @@ enum LibraryError: LocalizedError {
         case .unsupportedVersion: return "この保存データの形式には対応していません。"
         case .duplicateID: return "保存データのIDが重複しています。"
         case .missingPhoto: return "保存済みの写真が見つかりません。"
+        case .invalidBackup: return "hourのバックアップファイルを読み込めません。"
+        case .backupTooLarge: return "バックアップ容量が上限を超えています。"
         }
     }
 }

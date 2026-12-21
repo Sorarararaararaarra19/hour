@@ -25,9 +25,11 @@ struct EventEditorView: View {
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     let onSave: (HourEvent) -> Void
     private let original: HourEvent?
+    private let editingSingleOccurrence: Bool
     private let selectedDay: Date
 
-    init(selectedDay: Date, event: HourEvent? = nil, suggestedStart: Date? = nil, onSave: @escaping (HourEvent) -> Void) {
+    init(selectedDay: Date, event: HourEvent? = nil, suggestedStart: Date? = nil,
+         editingSingleOccurrence: Bool = false, onSave: @escaping (HourEvent) -> Void) {
         let calendar = MonthCalendar.gregorian()
         let date = suggestedStart ?? calendar.date(bySettingHour: 9, minute: 0, second: 0, of: selectedDay)!
         _start = State(initialValue: event?.start ?? date)
@@ -44,6 +46,7 @@ struct EventEditorView: View {
         _title = State(initialValue: event?.title ?? "")
         _mode = State(initialValue: event == nil && suggestedStart == nil ? .quick : .details)
         original = event
+        self.editingSingleOccurrence = editingSingleOccurrence
         self.selectedDay = selectedDay
         self.onSave = onSave
     }
@@ -96,13 +99,15 @@ struct EventEditorView: View {
                         if !allDay && end <= start { Text("終了は開始より後にしてください。").foregroundStyle(theme.rust) }
                     }.listRowBackground(theme.white)
                     Section("詳細") {
-                        Picker("繰り返し", selection: $recurrence.kind) {
-                            ForEach(EventRecurrence.Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }
-                        if recurrence.kind == .custom {
-                            Stepper("間隔 \(recurrence.interval)", value: $recurrence.interval, in: 1...999)
-                            Picker("単位", selection: $recurrence.unit) {
-                                ForEach(EventRecurrence.Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        if !editingSingleOccurrence {
+                            Picker("繰り返し", selection: $recurrence.kind) {
+                                ForEach(EventRecurrence.Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }
+                            if recurrence.kind == .custom {
+                                Stepper("間隔 \(recurrence.interval)", value: $recurrence.interval, in: 1...999)
+                                Picker("単位", selection: $recurrence.unit) {
+                                    ForEach(EventRecurrence.Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                                }
                             }
                         }
                         TextField("場所", text: Binding(get: { place }, set: { value in
@@ -116,8 +121,8 @@ struct EventEditorView: View {
                             .accessibilityIdentifier("searchEventPlace")
                         tagPicker
                         TextField("メモ", text: $note, axis: .vertical).lineLimit(3...8).accessibilityIdentifier("eventNote")
-                        if let rule = original?.recurrence, rule.kind != .none {
-                            Text("繰り返し予定の変更・削除はシリーズ全体に適用されます。")
+                        if original?.isRecurring == true {
+                            Text(editingSingleOccurrence ? "この回だけを個別の予定として保存します。" : "個別に保存した回を除き、シリーズ全体に適用します。")
                                 .font(typography.font(.caption)).foregroundStyle(theme.muted)
                         }
                     }.listRowBackground(theme.white)
@@ -135,7 +140,8 @@ struct EventEditorView: View {
             }
             .scrollContentBackground(.hidden).background(theme.paper)
             .foregroundStyle(theme.ink)
-            .navigationTitle(original == nil ? "予定を追加" : "予定を編集").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(editingSingleOccurrence ? "この回を編集" : original == nil ? "予定を追加" : "予定を編集")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -160,14 +166,25 @@ struct EventEditorView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .confirmationDialog("この予定を削除しますか？ 繰り返し予定はシリーズ全体が削除されます。元に戻せません。", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            .confirmationDialog(deletePrompt, isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("削除する", role: .destructive) {
-                    do { if let original { try store.deleteEvent(original.id); dismiss() } }
+                    do {
+                        guard let original else { return }
+                        if editingSingleOccurrence { try store.changeOccurrence(original, replacement: nil) }
+                        else { try store.deleteEvent(original.id) }
+                        dismiss()
+                    }
                     catch { errorMessage = error.localizedDescription }
                 }
                 Button("キャンセル", role: .cancel) { }
             }
         }
+    }
+
+    private var deletePrompt: String {
+        if editingSingleOccurrence { return "この回だけ削除しますか？" }
+        if original?.isRecurring == true { return "シリーズ全体を削除しますか？ 個別に保存した回は残ります。" }
+        return "この予定を削除しますか？"
     }
 
     private var tagPicker: some View {
@@ -206,11 +223,14 @@ struct EventEditorView: View {
                 let calendar = MonthCalendar.gregorian()
                 let first = allDay ? calendar.startOfDay(for: start) : start
                 let last = allDay ? calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: end))! : end
-                event = try HourEvent(id: original?.id ?? UUID(), title: title, start: first, end: last,
+                event = try HourEvent(id: editingSingleOccurrence ? UUID() : original?.id ?? UUID(),
+                                      title: title, start: first, end: last,
                                       allDay: allDay, note: note, place: place, tag: tag < 0 ? nil : tag,
-                                      recurrence: recurrence, mapPlace: mapPlace).validated()
+                                      recurrence: editingSingleOccurrence ? nil : recurrence, mapPlace: mapPlace,
+                                      excludedOccurrenceIndices: editingSingleOccurrence ? nil : original?.excludedOccurrenceIndices).validated()
             }
-            try store.saveEvent(event, editing: original != nil)
+            if editingSingleOccurrence, let original { try store.changeOccurrence(original, replacement: event) }
+            else { try store.saveEvent(event, editing: original != nil) }
             onSave(event)
             dismiss()
         } catch {
