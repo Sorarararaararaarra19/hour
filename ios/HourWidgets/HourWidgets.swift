@@ -51,6 +51,14 @@ private enum WidgetKind: String {
 private struct HourWidget: Widget {
     let kind: WidgetKind
 
+    init() {
+        kind = .agenda
+    }
+
+    init(kind: WidgetKind) {
+        self.kind = kind
+    }
+
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "hour." + kind.rawValue, provider: HourWidgetProvider()) { entry in
             HourWidgetContent(kind: kind, entry: entry)
@@ -99,13 +107,18 @@ private struct HourWidgetProvider: TimelineProvider {
             return
         }
         let snapshot = readSnapshot()
-        let rollovers = [today, tomorrow].flatMap { day in snapshot?.events(on: day, calendar: calendar) ?? [] }
-            .filter { $0.allDay != true }
-            .map { $0.start.timeIntervalSince(now) + 1 }
-            .filter { $0 > 0 }
-            .map { now.addingTimeInterval(ceil($0 / 300) * 300) }
-            .filter { $0 < end }
-        let dates = Set(rollovers + [now, tomorrow]).sorted()
+        var updates: Set<Date> = [now, tomorrow]
+        if let snapshot {
+            for day in [today, tomorrow] {
+                for event in snapshot.events(on: day, calendar: calendar) where event.allDay != true {
+                    let seconds = event.start.timeIntervalSince(now) + 1
+                    guard seconds > 0 else { continue }
+                    let update = now.addingTimeInterval((seconds / 300).rounded(.up) * 300)
+                    if update < end { updates.insert(update) }
+                }
+            }
+        }
+        let dates = updates.sorted()
         completion(Timeline(entries: dates.map { HourWidgetEntry(date: $0, snapshot: snapshot) }, policy: .after(end)))
     }
 
