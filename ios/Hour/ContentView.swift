@@ -2,14 +2,28 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(\.hourPalette) private var theme
+    @State private var tab = Tab.calendar
+    @State private var widgetRequest: WidgetRequest?
+
+    private enum Tab { case calendar, memory, settings }
+
     var body: some View {
-        TabView {
-            CalendarView()
+        TabView(selection: $tab) {
+            CalendarView(widgetRequest: widgetRequest)
                 .tabItem { Label("Calendar", systemImage: "calendar") }
-            MemoryListView()
+                .tag(Tab.calendar)
+            MemoryListView(widgetRequest: widgetRequest)
                 .tabItem { Label("memory", systemImage: "photo.on.rectangle.angled") }
+                .tag(Tab.memory)
             SettingsView()
                 .tabItem { Label("設定", systemImage: "gearshape") }
+                .tag(Tab.settings)
+        }
+        .onOpenURL { url in
+            guard let route = WidgetRoute(url: url) else { return }
+            if case .memory = route { tab = .memory }
+            else { tab = .calendar }
+            widgetRequest = WidgetRequest(route: route)
         }
         .toolbarBackground(theme.white, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)

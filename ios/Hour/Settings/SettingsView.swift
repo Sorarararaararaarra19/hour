@@ -43,7 +43,12 @@ struct SettingsView: View {
                     } label: {
                         LabeledContent("フォント", value: typography.label)
                     }.accessibilityIdentifier("fontSetting")
-                    plannedSetting("ウィジェット", detail: "ホーム画面で今日の予定や次の記念日を確認できます。")
+                    NavigationLink("ウィジェット") {
+                        Form {
+                            Text("ホーム画面を長押しして「ウィジェットを追加」を開き、hourを選びます。")
+                            Text("今日の予定・予定と記念日・次の予定・記念日カウントダウン・memoryの写真・memoryの写真とメモから選べます。")
+                        }.navigationTitle("ウィジェット")
+                    }.accessibilityIdentifier("widgetSettings")
                     NavigationLink {
                         ThemeSettingsView(selection: $themeIndex)
                     } label: {

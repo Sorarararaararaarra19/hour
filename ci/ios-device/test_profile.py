@@ -21,6 +21,18 @@ class ProfileValidationTests(unittest.TestCase):
     def test_accepts_distribution_and_legacy_app_id_prefix(self):
         self.assertEqual(self.check(self.profile), self.profile["UUID"])
 
+    def test_both_profiles_must_authorize_the_widget_group(self):
+        group = "group.com.example.hour"
+        for bundle_id in ("com.example.hour", "com.example.hour.widgets"):
+            with self.subTest(bundle_id=bundle_id):
+                self.profile["Entitlements"]["application-identifier"] = "PREFIX0001." + bundle_id
+                self.profile["Entitlements"]["com.apple.security.application-groups"] = ["group.com.example.other"]
+                with self.assertRaisesRegex(ValueError, "widget App Group"):
+                    validate_profile(self.profile, "TESTTEAM01", bundle_id, self.now, app_group=group)
+                self.profile["Entitlements"]["com.apple.security.application-groups"].append(group)
+                self.assertEqual(validate_profile(self.profile, "TESTTEAM01", bundle_id, self.now, app_group=group),
+                                 self.profile["UUID"])
+
     def test_rejects_another_team(self):
         self.profile["TeamIdentifier"] = ["OTHERTEAM1"]
         with self.assertRaisesRegex(ValueError, "different Apple team"):

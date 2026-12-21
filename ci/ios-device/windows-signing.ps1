@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][string]$PrivateDirectory,
     [string]$CertificatePath,
     [string]$ProfilePath,
-    [ValidateSet('HOUR_CERTIFICATE_P12_BASE64', 'HOUR_P12_PASSWORD', 'HOUR_APPSTORE_PROFILE_BASE64')][string]$SecretName
+    [ValidateSet('HOUR_CERTIFICATE_P12_BASE64', 'HOUR_P12_PASSWORD', 'HOUR_APPSTORE_PROFILE_BASE64',
+                 'HOUR_WIDGET_APPSTORE_PROFILE_BASE64')][string]$SecretName
 )
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'Use this helper on Windows with PowerShell 7.2 or later.' }
@@ -131,7 +132,7 @@ switch ($Action) {
         $value = switch ($SecretName) {
             'HOUR_CERTIFICATE_P12_BASE64' { [Convert]::ToBase64String([IO.File]::ReadAllBytes($p12Path)) }
             'HOUR_P12_PASSWORD' { [Text.Encoding]::UTF8.GetString((Unprotect-Local $passwordPath)) }
-            'HOUR_APPSTORE_PROFILE_BASE64' {
+            { $_ -in 'HOUR_APPSTORE_PROFILE_BASE64', 'HOUR_WIDGET_APPSTORE_PROFILE_BASE64' } {
                 if (-not $ProfilePath) { throw 'ProfilePath is required.' }
                 [Convert]::ToBase64String([IO.File]::ReadAllBytes([IO.Path]::GetFullPath($ProfilePath)))
             }

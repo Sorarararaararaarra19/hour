@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct MemoryListView: View {
+    var widgetRequest: WidgetRequest? = nil
+
     @Environment(\.hourPalette) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.hourTypography) private var typography
@@ -52,6 +54,15 @@ struct MemoryListView: View {
             .foregroundStyle(theme.ink).background(theme.paper)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: UUID.self) { id in MemoryDetailView(id: id) }
+            .onChange(of: widgetRequest, initial: true) { _, request in
+                guard let request, case .memory(let id) = request.route else { return }
+                showingEditor = false
+                showingDatePicker = false
+                enlargedPhoto = nil
+                dateFilter = nil
+                if let id, store.memories.contains(where: { $0.id == id }) { navigationPath = [id] }
+                else { navigationPath = [] }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button { showingEditor = true } label: { Label("記録を追加", systemImage: "plus") }
                     .buttonStyle(HourPrimaryButton()).disabled(store.loadError != nil)

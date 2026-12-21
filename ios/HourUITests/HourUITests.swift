@@ -331,7 +331,7 @@ final class HourUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 3))
         app.tabBars.buttons["設定"].tap()
-        let entries = ["planned-ウィジェット", "backupSettings", "planned-外部カレンダー連携",
+        let entries = ["widgetSettings", "backupSettings", "planned-外部カレンダー連携",
                        "planned-アカウント", "planned-招待", "planned-端末間同期"]
         for identifier in entries {
             let label = app.buttons[identifier]

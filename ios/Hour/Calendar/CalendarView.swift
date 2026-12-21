@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct CalendarView: View {
+    var widgetRequest: WidgetRequest? = nil
+
     @Environment(\.hourPalette) private var theme
     @Environment(\.hourTypography) private var typography
     @EnvironmentObject private var store: EventStore
@@ -84,6 +86,23 @@ struct CalendarView: View {
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { today = Date() } }
         .onChange(of: mode) { _, _ in displayedMonth = selectedDay }
+        .onChange(of: widgetRequest, initial: true) { _, request in
+            guard let request else { return }
+            switch request.route {
+            case .calendar(let date):
+                selectedDay = date ?? Date()
+                displayedMonth = selectedDay
+                viewingEvent = nil
+            case .event(let id, let start):
+                selectedDay = start
+                displayedMonth = start
+                viewingEvent = store.events.first { $0.id == id }?.occurrence(starting: start, calendar: calendar)
+            case .memory:
+                return
+            }
+            showingMonthPicker = false
+            newEventDraft = nil
+        }
         .sheet(isPresented: $showingMonthPicker) {
             MonthJumpView(selected: selectedDay) { date in selectedDay = date; displayedMonth = date }
         }

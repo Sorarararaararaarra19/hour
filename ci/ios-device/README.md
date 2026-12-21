@@ -55,6 +55,9 @@ Secrets:
 | `HOUR_CERTIFICATE_P12_BASE64` | P12のBase64 |
 | `HOUR_P12_PASSWORD` | P12のパスワード |
 | `HOUR_APPSTORE_PROFILE_BASE64` | App Store Connect用.mobileprovisionのBase64 |
+| `HOUR_WIDGET_APPSTORE_PROFILE_BASE64` | HourWidgetsのApp Store Connect用.mobileprovisionのBase64 |
+
+ウィジェットの署名には、既存のアプリIDと拡張のアプリID `com.sorarararaararaarra19.hour.widgets` の両方に、App Group `group.com.sorarararaararaarra19.hour` を割り当てます。アプリ側のプロファイルを再発行し、拡張側のプロファイルを新規作成します。両方に現在のApple Distribution証明書を含め、上の対応するGitHub Secretsを更新してください。同じアプリIDを引き続き使うため、hourの新しいApp Store Connectアプリ登録は不要です。
 
 秘密値を画面やチャットに出さずにコピーするため、次のように実行してGitHubのSecret入力欄へ直接貼り付けます。SecretNameを表の各名前に変えて繰り返します。プロファイルの場合だけProfilePathも指定します。
 

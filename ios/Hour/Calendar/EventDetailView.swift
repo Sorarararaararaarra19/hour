@@ -21,7 +21,7 @@ struct EventDetailView: View {
     private var original: HourEvent? { store.events.first { $0.id == occurrence.id } }
     private var event: HourEvent? {
         guard let original else { return nil }
-        return original.occurrence(on: occurrence.start, calendar: MonthCalendar.gregorian()) ?? original
+        return original.occurrence(starting: occurrence.start, calendar: MonthCalendar.gregorian()) ?? original
     }
 
     var body: some View {

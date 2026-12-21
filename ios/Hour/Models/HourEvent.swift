@@ -97,19 +97,56 @@ struct HourEvent: Codable, Identifiable, Equatable {
         let lower = max(0, (calendar.dateComponents([unit], from: first, to: earliest).value(for: unit) ?? 0) / step - 1)
         let upper = max(0, (calendar.dateComponents([unit], from: first, to: interval.start).value(for: unit) ?? 0) / step + 1)
         for index in (lower...upper).reversed() {
-            if excludedOccurrenceIndices?.contains(index) == true { continue }
-            guard let date = calendar.date(byAdding: unit, value: index * step, to: start) else { continue }
-            // As in the Web version, monthly/yearly rules skip absent dates.
-            if (unit == .month || unit == .year), calendar.component(.day, from: date) != calendar.component(.day, from: start) { continue }
-            if unit == .year, calendar.component(.month, from: date) != calendar.component(.month, from: start) { continue }
-            let clock = calendar.dateComponents([.hour, .minute, .second], from: end)
-            guard let endDay = calendar.date(byAdding: .day, value: durationDays, to: calendar.startOfDay(for: date)),
-                  let finish = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: clock.second ?? 0, of: endDay) else { continue }
-            if date < interval.end, finish > interval.start {
-                var result = self; result.start = date; result.end = finish; return result
+            if let occurrence = scheduledOccurrence(index: index, unit: unit, step: step, durationDays: durationDays, calendar: calendar),
+               occurrence.start < interval.end, occurrence.end > interval.start {
+                return occurrence
             }
         }
         return nil
+    }
+
+    func nextOccurrence(after date: Date, calendar: Calendar) -> HourEvent? {
+        guard isRecurring, let recurrence else { return start >= date ? self : nil }
+        let (unit, step) = recurrence.step
+        let first = calendar.startOfDay(for: start)
+        let distance = calendar.dateComponents([unit], from: first, to: calendar.startOfDay(for: date)).value(for: unit) ?? 0
+        let durationDays = calendar.dateComponents([.day], from: first, to: calendar.startOfDay(for: end)).day ?? 0
+        var index = max(0, distance / step - 1)
+        while let candidate = calendar.date(byAdding: unit, value: index * step, to: start),
+              calendar.component(.year, from: candidate) <= 9999 {
+            if candidate >= date,
+               let occurrence = scheduledOccurrence(index: index, unit: unit, step: step, durationDays: durationDays, calendar: calendar) {
+                return occurrence
+            }
+            index += 1
+        }
+        return nil
+    }
+
+    func occurrence(starting date: Date, calendar: Calendar) -> HourEvent? {
+        guard isRecurring, let recurrence else { return start == date ? self : nil }
+        guard let index = recurrenceIndex(of: date, calendar: calendar) else { return nil }
+        let (unit, step) = recurrence.step
+        let durationDays = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
+                                                   to: calendar.startOfDay(for: end)).day ?? 0
+        return scheduledOccurrence(index: index, unit: unit, step: step, durationDays: durationDays, calendar: calendar)
+    }
+
+    private func scheduledOccurrence(index: Int, unit: Calendar.Component, step: Int, durationDays: Int,
+                                     calendar: Calendar) -> HourEvent? {
+        guard excludedOccurrenceIndices?.contains(index) != true,
+              let date = calendar.date(byAdding: unit, value: index * step, to: start) else { return nil }
+        // Monthly and yearly recurrences skip dates that do not exist.
+        if (unit == .month || unit == .year), calendar.component(.day, from: date) != calendar.component(.day, from: start) { return nil }
+        if unit == .year, calendar.component(.month, from: date) != calendar.component(.month, from: start) { return nil }
+        let clock = calendar.dateComponents([.hour, .minute, .second], from: end)
+        guard let endDay = calendar.date(byAdding: .day, value: durationDays, to: calendar.startOfDay(for: date)),
+              let finish = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0,
+                                         second: clock.second ?? 0, of: endDay) else { return nil }
+        var result = self
+        result.start = date
+        result.end = finish
+        return result
     }
 }
 

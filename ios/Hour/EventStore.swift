@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import ImageIO
+import WidgetKit
 
 @MainActor
 final class EventStore: ObservableObject {
@@ -95,5 +97,43 @@ final class EventStore: ObservableObject {
                 if (lhs.allDay == true) != (rhs.allDay == true) { return lhs.allDay == true }
                 return lhs.start < rhs.start
             }
+    }
+
+    func updateWidgetSnapshot(themeIndex: Int, dark: Bool, milestones: [Milestone]) {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["HOUR_UI_TESTING"] == "1" { return }
+        #endif
+        guard let url = WidgetSharedStorage.snapshotURL else { return }
+        let items = events.map { event in
+            var item = event
+            item.note = nil
+            item.mapPlace = nil
+            item.tag = nil
+            return item
+        }
+        let latest = memories.first.map { entry in
+            WidgetSnapshot.Memory(id: entry.id, date: entry.date, note: String(entry.note.prefix(160)),
+                                  thumbnail: photoURL(for: entry).flatMap(widgetThumbnail(from:)))
+        }
+        let snapshot = WidgetSnapshot(themeIndex: themeIndex, dark: dark, events: items,
+                                      milestones: milestones, memory: latest)
+        if let existing = try? Data(contentsOf: url),
+           (try? JSONDecoder().decode(WidgetSnapshot.self, from: existing)) == snapshot { return }
+        do {
+            try JSONEncoder().encode(snapshot).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            WidgetCenter.shared.reloadAllTimelines()
+        } catch {
+            // A widget write must not interrupt saving an event or a memory.
+        }
+    }
+
+    private func widgetThumbnail(from url: URL) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 360
+              ] as CFDictionary) else { return nil }
+        return UIImage(cgImage: image).jpegData(compressionQuality: 0.78)
     }
 }

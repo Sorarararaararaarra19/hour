@@ -8,6 +8,33 @@ import SwiftUI
 #endif
 
 final class HourCoreTests: XCTestCase {
+    func testWidgetRoutesRoundTripAndRejectInvalidLinks() throws {
+        let id = UUID()
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let routes: [WidgetRoute] = [.calendar(nil), .calendar(date), .event(id, date), .memory(nil), .memory(id)]
+        for route in routes {
+            XCTAssertEqual(WidgetRoute(url: route.url), route)
+        }
+        XCTAssertNil(WidgetRoute(url: try XCTUnwrap(URL(string: "https://event/" + id.uuidString))))
+        XCTAssertNil(WidgetRoute(url: try XCTUnwrap(URL(string: "hour-calendar://event/" + id.uuidString + "?date=nan"))))
+    }
+
+    func testWidgetSkipsExcludedOccurrenceAndFindsLeapDayAnniversary() throws {
+        let calendar = MonthCalendar.gregorian(timeZone: try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo")))
+        func date(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
+            try XCTUnwrap(calendar.date(from: DateComponents(year: year, month: month, day: day)))
+        }
+        let start = try date(2028, 1, 31)
+        let series = HourEvent(title: "架空の定例", start: start, end: start.addingTimeInterval(3600),
+                               recurrence: EventRecurrence(kind: .monthly), excludedOccurrenceIndices: [2])
+        let birthday = Milestone(title: "架空の誕生日", date: try date(2024, 2, 29), birthday: true)
+        let snapshot = WidgetSnapshot(themeIndex: 0, dark: false, events: [series], milestones: [birthday], memory: nil)
+        let february = try date(2028, 2, 1)
+        XCTAssertEqual(snapshot.nextEvent(after: february, calendar: calendar)?.start, try date(2028, 5, 31))
+        let today = try date(2029, 2, 27)
+        XCTAssertEqual(snapshot.nextMilestone(from: today, calendar: calendar)?.date, try date(2029, 2, 28))
+        XCTAssertEqual(snapshot.nextMilestone(from: today, calendar: calendar)?.days, 1)
+    }
     func testJapaneseHolidaysIncludeSubstitutesAndCitizensHoliday() throws {
         let calendar = MonthCalendar.gregorian(timeZone: try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo")))
         func isHoliday(_ year: Int, _ month: Int, _ day: Int) throws -> Bool {
