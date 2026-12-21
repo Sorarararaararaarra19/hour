@@ -133,16 +133,17 @@ struct CalendarView: View {
                             $0.event.id == event.id && $0.event.start == event.start
                     }
                 }
-                dayCell(day, eventCount: entries[column].count, dots: dots)
+                dayCell(day, eventCount: entries[column].count, dots: dots, hasBand: !bands.isEmpty)
             }
         }
-        .overlay(alignment: .bottom) {
-            eventBands(bands, identifier: "monthEventBand", laneHeight: monthBandHeight)
+        .overlay(alignment: .top) {
+            eventBands(bands, identifier: "monthEventBand", laneHeight: monthBandHeight, isMonth: true)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .padding(.top, dayNumberHeight)
         }
     }
 
-    private func dayCell(_ day: Date, eventCount: Int, dots: [HourEvent]) -> some View {
+    private func dayCell(_ day: Date, eventCount: Int, dots: [HourEvent], hasBand: Bool) -> some View {
         let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
         let isToday = calendar.isDate(day, inSameDayAs: today)
         let inMonth = calendar.isDate(day, equalTo: displayedMonth, toGranularity: .month)
@@ -173,6 +174,7 @@ struct CalendarView: View {
                     }
                 }
                 .frame(height: monthMarkerHeight)
+                .padding(.top, hasBand ? monthBandHeight : 0)
             }
             .frame(maxWidth: .infinity)
             .frame(height: cellHeight, alignment: .top)
@@ -190,7 +192,12 @@ struct CalendarView: View {
     }
 
     @ViewBuilder
-    private func eventBands(_ bands: [MonthCalendar.EventBand], identifier: String, laneHeight: CGFloat) -> some View {
+    private func eventBands(
+        _ bands: [MonthCalendar.EventBand],
+        identifier: String,
+        laneHeight: CGFloat,
+        isMonth: Bool = false
+    ) -> some View {
         if let lastLane = bands.map(\.lane).max() {
             GeometryReader { geometry in
                 let columnWidth = geometry.size.width / 7
@@ -206,8 +213,13 @@ struct CalendarView: View {
                         .foregroundStyle(theme.ink)
                         .padding(.horizontal, 4)
                         .frame(maxHeight: .infinity)
-                        .background(eventColor(band.event).opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
-                        .overlay(alignment: .top) { Rectangle().fill(eventColor(band.event)).frame(height: 2) }
+                        .background(eventColor(band.event).opacity(isMonth ? 0.16 : 0.18),
+                                    in: RoundedRectangle(cornerRadius: 4))
+                        .overlay(alignment: .top) {
+                            if !isMonth {
+                                Rectangle().fill(eventColor(band.event)).frame(height: 2)
+                            }
+                        }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

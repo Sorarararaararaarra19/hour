@@ -598,6 +598,13 @@ final class HourUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(dayCells.count, 14)
         let heights = dayCells.map { $0.frame.height }
         let rowTops = Set(dayCells.map { $0.frame.minY }).sorted()
+        let bandFrame = monthBand.frame
+        let bandRow = dayCells.first { $0.frame.minY < bandFrame.midY && bandFrame.midY < $0.frame.maxY }
+        XCTAssertNotNil(bandRow)
+        if let bandRow {
+            XCTAssertGreaterThan(bandRow.frame.maxY - bandFrame.maxY, 6,
+                                 "Keep space between the month band and the next row")
+        }
         if let first = heights.first {
             XCTAssertEqual(heights.max() ?? 0, heights.min() ?? 0, accuracy: 1)
             for (upper, lower) in zip(rowTops, rowTops.dropFirst()) {
