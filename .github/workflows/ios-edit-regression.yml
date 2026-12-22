@@ -1,0 +1,134 @@
+name: hour memory editing regression on iOS 27
+
+on:
+  push:
+    branches: [codex/hour-ios-local-memory]
+    paths: ['ios/**', '.github/workflows/ios-edit-regression.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hour-edit-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  editing:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Select installed Xcode 27 and compatible iPhone
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          python3 <<'PY'
+          import json, os, pathlib, re, subprocess
+          candidates = []
+          for app in pathlib.Path('/Applications').glob('Xcode*.app'):
+              match = re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app', app.name)
+              if match and int(match[1].split('.')[0]) == 27:
+                  candidates.append((tuple(map(int, match[1].split('.'))), str((app / 'Contents/Developer').resolve())))
+          if not candidates:
+              raise SystemExit('No installed stable Xcode 27; nothing will be downloaded')
+          choices = []
+          for xcode_version, developer in sorted(candidates, reverse=True):
+              os.environ['DEVELOPER_DIR'] = developer
+              sdk = subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], text=True).strip()
+              try:
+                  destinations = subprocess.run(
+                      ['xcrun', 'xcodebuild', '-project', 'ios/Hour.xcodeproj', '-scheme', 'Hour', '-showdestinations'],
+                      text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+              except subprocess.TimeoutExpired:
+                  print(f'Xcode {xcode_version}: looking up destinations timed out')
+                  continue
+              available = destinations.stdout.split('Destinations incompatible', 1)[0].split('Ineligible destinations', 1)[0]
+              compatible_ids = set(re.findall(r'platform:\s*iOS Simulator,[^}\n]*?\bid:\s*([0-9A-Fa-f-]{36})\b', available))
+              if destinations.returncode != 0 or not compatible_ids:
+                  print(f'Xcode {xcode_version} / SDK {sdk}: no usable iPhone destinations\n{destinations.stdout}')
+                  continue
+              devices = json.loads(subprocess.check_output(
+                  ['xcrun', 'simctl', 'list', 'devices', 'available', '--json'], text=True))['devices']
+              for runtime, rows in devices.items():
+                  match = re.search(r'\.iOS-(\d+(?:-\d+)*)$', runtime)
+                  if not match:
+                      continue
+                  version = tuple(map(int, match[1].split('-')))
+                  if version[0] != 27:
+                      continue
+                  for device in rows:
+                      if device.get('isAvailable') and device['name'].startswith('iPhone') and device['udid'] in compatible_ids:
+                          choices.append((version, xcode_version, device['name'], runtime, device, developer, sdk))
+              if any(choice[0][:2] == (27, 0) for choice in choices):
+                  break
+          if not choices:
+              raise SystemExit('No installed iOS 27 iPhone matched a destination available to the Hour scheme')
+          # Prefer installed 27.0, closest to the reported physical iOS 27.0.1.
+          closest = min(choice[0] for choice in choices)
+          version, _, name, runtime, device, developer, sdk = max(
+              (choice for choice in choices if choice[0] == closest), key=lambda choice: (choice[1], choice[2]))
+          os.environ['DEVELOPER_DIR'] = developer
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              out.write('DEVELOPER_DIR=' + developer + '\nSIMULATOR_UDID=' + device['udid'] + '\n')
+          evidence = {'name': name, 'runtime': runtime, 'sdk': sdk, 'developer': developer, 'udid': device['udid']}
+          pathlib.Path('artifacts/environment.json').write_text(json.dumps(evidence, indent=2))
+          print(json.dumps(evidence, indent=2))
+          subprocess.run(['xcodebuild', '-version'], check=True)
+          if device['state'] != 'Booted':
+              subprocess.run(['xcrun', 'simctl', 'boot', device['udid']], check=True)
+          subprocess.run(['xcrun', 'simctl', 'bootstatus', device['udid'], '-b'], check=True)
+          PY
+          sw_vers | tee artifacts/macos.log
+          git rev-parse HEAD | tee artifacts/commit.txt
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+      - name: Import artificial photo picker fixtures
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          swift ios/Scripts/prepare-photo-fixtures.swift "$RUNNER_TEMP/hour-edit-fixtures"
+          xcrun simctl addmedia "$SIMULATOR_UDID" "$RUNNER_TEMP/hour-edit-fixtures/garden.jpg" "$RUNNER_TEMP/hour-edit-fixtures/icon.jpg"
+      - name: Test text editing, photo picker selection and cancellation
+        timeout-minutes: 24
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/Hour.xcodeproj -scheme Hour -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -destination-timeout 120 \
+            -derivedDataPath "$RUNNER_TEMP/hour-edit-derived" \
+            -resultBundlePath artifacts/edit-tests.xcresult \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 360 \
+            -only-testing:HourTests/MemoryInputTests \
+            -only-testing:HourUITests/HourUITests/testExistingPhotoMemoryEditAtAccessibilitySize \
+            -only-testing:HourUITests/HourUITests/testMemoCreationAndEdit \
+            -only-testing:HourUITests/HourUITests/testPhotoRemovalKeepsMemoAfterRelaunch \
+            -only-testing:HourUITests/HourUITests/testPhotoAndMemoCreationReplacementAndRelaunch \
+            -only-testing:HourUITests/HourUITests/testPhotoPickerCancelPreservesTypedMemory \
+            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/edit-tests.log
+      - name: Extract actual result and synthetic simulator crash reports
+        if: ${{ always() }}
+        run: |
+          mkdir -p artifacts
+          if [ -d artifacts/edit-tests.xcresult ]; then
+            xcrun xcresulttool get test-results summary --path artifacts/edit-tests.xcresult > artifacts/summary.json
+            cat artifacts/summary.json
+          fi
+          python3 <<'PY'
+          import pathlib, shutil
+          destination = pathlib.Path('artifacts/crashes')
+          destination.mkdir(exist_ok=True)
+          for folder in [pathlib.Path.home() / 'Library/Logs/DiagnosticReports']:
+              if folder.exists():
+                  for report in folder.glob('Hour*'):
+                      if report.is_file():
+                          shutil.copyfile(report, destination / report.name)
+          PY
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() }}
+        with:
+          name: hour-ios27-edit-evidence
+          path: artifacts/
+          retention-days: 3
