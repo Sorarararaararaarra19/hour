@@ -30,29 +30,19 @@ struct WidgetSnapshot: Codable, Equatable {
         var next: (item: Milestone, date: Date, days: Int)?
         for item in milestones {
             let base = calendar.startOfDay(for: item.date)
-            var candidate = base
-            if item.annual && base < today {
-                let year = calendar.component(.year, from: today)
-                guard let thisYear = anniversary(of: item, year: year, calendar: calendar) else { continue }
-                if thisYear >= today { candidate = thisYear }
-                else if let followingYear = anniversary(of: item, year: year + 1, calendar: calendar) {
-                    candidate = followingYear
-                } else { continue }
+            var candidate: Date?
+            let first = max(base, today)
+            for offset in 0...366 {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: first) else { continue }
+                if item.occurs(on: day, calendar: calendar) { candidate = day; break }
             }
-            guard candidate >= today, next.map({ candidate < $0.date }) ?? true else { continue }
+            guard let candidate, next.map({ candidate < $0.date }) ?? true else { continue }
             let days = calendar.dateComponents([.day], from: today, to: candidate).day ?? 0
             next = (item, candidate, days)
         }
         return next
     }
 
-    private func anniversary(of item: Milestone, year: Int, calendar: Calendar) -> Date? {
-        let fields = calendar.dateComponents([.month, .day], from: item.date)
-        guard let month = fields.month, let day = fields.day,
-              let first = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
-              let range = calendar.range(of: .day, in: .month, for: first) else { return nil }
-        return calendar.date(byAdding: .day, value: min(day, range.count) - 1, to: first)
-    }
 }
 
 enum WidgetRoute: Equatable {

@@ -32,6 +32,7 @@ struct EventDetailView: View {
                         Text(event.title).font(typography.font(.title2).bold())
                             .accessibilityIdentifier("eventDetailTitle")
                         Text(event.dateCaption()).accessibilityIdentifier("eventDetailDate")
+                        LabeledContent("共有設定", value: event.shared == true ? "オン（共有機能は準備中）" : "オフ")
                         if let rule = event.recurrence, rule.kind != .none {
                             LabeledContent("繰り返し", value: rule.kind == .custom
                                            ? "\(rule.interval)\(rule.unit.rawValue)ごと" : rule.kind.rawValue)
@@ -64,6 +65,14 @@ struct EventDetailView: View {
                     }
                     if let note = event.note, !note.isEmpty {
                         Section("メモ") { Text(note).textSelection(.enabled) }.listRowBackground(theme.white)
+                    }
+                    if let links = event.relatedLinks, let urls = HourLink.urls(links), !urls.isEmpty {
+                        Section("関連リンク") {
+                            ForEach(urls, id: \.absoluteString) { url in Link(url.absoluteString, destination: url) }
+                        }.listRowBackground(theme.white)
+                    }
+                    if let id = event.wishID, let wish = store.wishes.first(where: { $0.id == id }) {
+                        Section("関連するWish") { Text(wish.title) }.listRowBackground(theme.white)
                     }
                 } else {
                     Text("予定が見つかりません。")

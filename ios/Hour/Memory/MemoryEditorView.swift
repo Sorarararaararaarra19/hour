@@ -228,7 +228,7 @@ struct MemoryNoteInput: UIViewRepresentable {
 
 /// Explicit presentation from the editor rather than PhotosPicker's implicit
 /// presentation inside a Form row. Selection/cancel is delivered once.
-private struct MemoryPhotoPicker: UIViewControllerRepresentable {
+struct MemoryPhotoPicker: UIViewControllerRepresentable {
     let onResult: (NSItemProvider?) -> Void
     func makeUIViewController(context: Context) -> PHPickerViewController {
         var configuration = PHPickerConfiguration()

@@ -9,6 +9,7 @@ final class EventStore: ObservableObject {
     @Published private(set) var loadError: String?
     private var storage: LibraryStorage?
     var events: [HourEvent] { library.events }
+    var wishes: [WishEntry] { library.wishes.sorted { $0.createdAt > $1.createdAt } }
     var memories: [MemoryEntry] { library.memories.sorted { $0.date > $1.date } }
 
     init() {
@@ -69,16 +70,31 @@ final class EventStore: ObservableObject {
 
     func photoURL(for entry: MemoryEntry) -> URL? { storage?.photoURL(for: entry) }
 
+    func photoURL(for wish: WishEntry) -> URL? {
+        storage?.photoURL(for: MemoryEntry(id: wish.id, date: wish.createdAt, note: wish.title, photoFilename: wish.photoFilename))
+    }
+
+    func saveWish(_ wish: WishEntry, photo: PhotoChange, editing: Bool) throws {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        library = try storage.savingWish(wish, photo: photo, editing: editing, in: library)
+    }
+
+    func deleteWish(_ id: UUID) throws {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        library = try storage.deletingWish(id, in: library)
+    }
+
     func backupData() throws -> Data {
         guard loadError == nil, let storage else { throw HourError.unreadableStorage }
         return try storage.backup(of: library).encoded()
     }
 
-    func restore(_ backup: LibraryBackup) throws -> (events: Int, memories: Int) {
+    func restore(_ backup: LibraryBackup) throws -> (events: Int, memories: Int, wishes: Int) {
         guard loadError == nil, let storage else { throw HourError.unreadableStorage }
         let before = library
         library = try storage.restoring(backup, into: before)
-        return (library.events.count - before.events.count, library.memories.count - before.memories.count)
+        return (library.events.count - before.events.count, library.memories.count - before.memories.count,
+                library.wishes.count - before.wishes.count)
     }
 
     func deleteEvent(_ id: UUID) throws {
@@ -109,6 +125,8 @@ final class EventStore: ObservableObject {
             item.note = nil
             item.mapPlace = nil
             item.tag = nil
+            item.relatedLinks = nil
+            item.wishID = nil
             return item
         }
         let latest = memories.first.map { entry in

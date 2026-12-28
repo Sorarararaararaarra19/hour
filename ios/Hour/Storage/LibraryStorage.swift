@@ -15,7 +15,7 @@ struct LibraryBackup: Codable {
     func validatedLibrary() throws -> HourLibrary {
         guard version == 1 else { throw LibraryError.unsupportedVersion }
         let valid = try library.validated()
-        guard Set(valid.memories.compactMap(\.photoFilename)) == Set(photos.keys) else {
+        guard Set(valid.photoRecords.compactMap(\.photoFilename)) == Set(photos.keys) else {
             throw LibraryError.invalidBackup
         }
         var totalBytes = 0
@@ -90,7 +90,7 @@ struct LibraryStorage {
         let library = try library.validated()
         var photos: [String: Data] = [:]
         var totalBytes = 0
-        for memory in library.memories {
+        for memory in library.photoRecords {
             guard let name = memory.photoFilename, let url = photoURL(for: memory) else { continue }
             guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
                   size > 0, size <= Self.maximumPhotoBytes else { throw LibraryError.invalidPhoto }
@@ -105,10 +105,12 @@ struct LibraryStorage {
         let incoming = try backup.validatedLibrary()
         let eventIDs = Set(library.events.map(\.id))
         let memoryIDs = Set(library.memories.map(\.id))
+        let wishIDs = Set(library.wishes.map(\.id))
         var next = library
         next.events += incoming.events.filter { !eventIDs.contains($0.id) }
         let additions = incoming.memories.filter { !memoryIDs.contains($0.id) }
-        guard next.events.count != library.events.count || !additions.isEmpty else { return library }
+        let wishAdditions = incoming.wishes.filter { !wishIDs.contains($0.id) }
+        guard next.events.count != library.events.count || !additions.isEmpty || !wishAdditions.isEmpty else { return library }
         var written: [URL] = []
         do {
             for var memory in additions {
@@ -121,6 +123,16 @@ struct LibraryStorage {
                     written.append(url)
                 }
                 next.memories.append(memory)
+            }
+            for var wish in wishAdditions {
+                if let name = wish.photoFilename, let photo = backup.photos[name] {
+                    wish.photoFilename = wish.id.uuidString + "-" + UUID().uuidString + ".jpg"
+                    let url = photosURL.appendingPathComponent(wish.photoFilename!)
+                    try FileManager.default.createDirectory(at: photosURL, withIntermediateDirectories: true)
+                    try photo.write(to: url, options: .atomic)
+                    written.append(url)
+                }
+                next.wishes.append(wish)
             }
             try save(next)
             return next
@@ -205,6 +217,48 @@ struct LibraryStorage {
         return next
     }
 
+    func savingWish(_ wish: WishEntry, photo: PhotoChange, editing: Bool, in library: HourLibrary) throws -> HourLibrary {
+        var wish = wish
+        let old = library.wishes.first { $0.id == wish.id }
+        guard editing == (old != nil) else { throw LibraryError.missingRecord }
+        var written: URL?
+        switch photo {
+        case .keep: wish.photoFilename = old?.photoFilename
+        case .remove: wish.photoFilename = nil
+        case .replace(let data):
+            guard !data.isEmpty, data.count <= Self.maximumPhotoBytes else { throw LibraryError.photoTooLarge }
+            wish.photoFilename = wish.id.uuidString + "-" + UUID().uuidString + ".jpg"
+            _ = try wish.validated()
+            try FileManager.default.createDirectory(at: photosURL, withIntermediateDirectories: true)
+            let url = photosURL.appendingPathComponent(wish.photoFilename!)
+            try data.write(to: url, options: .atomic)
+            written = url
+        }
+        do {
+            wish = try wish.validated()
+            var next = library
+            if let index = next.wishes.firstIndex(where: { $0.id == wish.id }) { next.wishes[index] = wish }
+            else { next.wishes.append(wish) }
+            try save(next)
+            if let name = old?.photoFilename, name != wish.photoFilename {
+                try? FileManager.default.removeItem(at: photosURL.appendingPathComponent(name))
+            }
+            return next
+        } catch {
+            if let written { try? FileManager.default.removeItem(at: written) }
+            throw error
+        }
+    }
+
+    func deletingWish(_ id: UUID, in library: HourLibrary) throws -> HourLibrary {
+        guard let old = library.wishes.first(where: { $0.id == id }) else { throw LibraryError.missingRecord }
+        var next = library
+        next.wishes.removeAll { $0.id == id }
+        try save(next)
+        if let name = old.photoFilename { try? FileManager.default.removeItem(at: photosURL.appendingPathComponent(name)) }
+        return next
+    }
+
     func deletingMemory(_ id: UUID, in library: HourLibrary) throws -> HourLibrary {
         guard let old = library.memories.first(where: { $0.id == id }) else { throw LibraryError.missingRecord }
         var next = library
@@ -238,7 +292,7 @@ struct LibraryStorage {
     }
 
     private func requirePhotos(in library: HourLibrary) throws {
-        for memory in library.memories where memory.photoFilename != nil {
+        for memory in library.photoRecords where memory.photoFilename != nil {
             guard let url = photoURL(for: memory), FileManager.default.fileExists(atPath: url.path) else {
                 throw LibraryError.missingPhoto
             }

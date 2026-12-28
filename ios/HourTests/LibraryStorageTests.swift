@@ -6,6 +6,39 @@ import XCTest
 #endif
 
 final class LibraryStorageTests: XCTestCase {
+    func testWishPhotoSaveEditRelaunchBackupAndRestore() throws {
+        let disk = storage()
+        var wish = WishEntry(title: "架空のカフェ", category: "カフェ", link: "https://example.com/cafe")
+        var library = try disk.savingWish(wish, photo: .replace(photo), editing: false, in: HourLibrary())
+        wish = try XCTUnwrap(library.wishes.first)
+        let name = try XCTUnwrap(wish.photoFilename)
+        XCTAssertEqual(try disk.load(), library)
+        wish.note = "次の休日に"
+        library = try disk.savingWish(wish, photo: .keep, editing: true, in: library)
+        XCTAssertEqual(library.wishes.first?.photoFilename, name)
+        let backup = try disk.backup(of: library)
+        XCTAssertEqual(backup.photos[name], photo)
+        let target = storage()
+        let restored = try target.restoring(backup, into: HourLibrary())
+        XCTAssertEqual(restored.wishes.first?.note, wish.note)
+        XCTAssertNotEqual(restored.wishes.first?.photoFilename, name)
+        XCTAssertEqual(try target.load(), restored)
+        XCTAssertEqual(try target.restoring(backup, into: restored), restored)
+        library = try disk.deletingWish(wish.id, in: library)
+        XCTAssertTrue(library.wishes.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.photosURL.appendingPathComponent(name).path))
+    }
+
+    func testFailedWishEditPreservesPhotoAndArchive() throws {
+        let disk = storage()
+        let original = try disk.savingWish(WishEntry(title: "保存済み"), photo: .replace(photo), editing: false, in: HourLibrary())
+        var invalid = try XCTUnwrap(original.wishes.first)
+        invalid.title = ""
+        XCTAssertThrowsError(try disk.savingWish(invalid, photo: .replace(photo), editing: true, in: original))
+        XCTAssertEqual(try disk.load(), original)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: disk.photosURL.path).count, 1)
+    }
+
     private var directories: [URL] = []
     private let photo = Data([0xff, 0xd8, 0xff, 0xd9])
     private func storage() -> LibraryStorage {

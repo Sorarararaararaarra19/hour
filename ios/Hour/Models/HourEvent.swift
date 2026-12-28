@@ -14,6 +14,9 @@ struct HourEvent: Codable, Identifiable, Equatable {
     var recurrence: EventRecurrence? = nil
     var mapPlace: EventMapPlace? = nil
     var excludedOccurrenceIndices: Set<Int>? = nil
+    var shared: Bool? = nil
+    var relatedLinks: String? = nil
+    var wishID: UUID? = nil
 
     var isRecurring: Bool {
         guard let rule = recurrence else { return false }
@@ -63,7 +66,8 @@ struct HourEvent: Codable, Identifiable, Equatable {
         guard (note?.count ?? 0) <= 3000, (place?.count ?? 0) <= 150,
               mapPlace?.isValid != false,
               excludedOccurrenceIndices?.allSatisfy({ $0 >= 0 }) != false,
-              tag == nil || (0..<12).contains(tag!),
+              tag == nil || tag! >= 0,
+              relatedLinks == nil || HourLink.urls(relatedLinks!) != nil,
               recurrence == nil || recurrence!.isValid else { throw HourError.invalidDetails }
         return result
     }
@@ -188,11 +192,12 @@ struct EventRecurrence: Codable, Equatable {
 }
 
 enum HourError: LocalizedError {
-    case invalidTitle, invalidRange, invalidQuickInput, invalidQuickDate, invalidTime, unreadableStorage, invalidDetails
+    case invalidTitle, invalidRange, invalidQuickInput, invalidQuickDate, invalidTime, unreadableStorage, invalidDetails, invalidLink
 
     var errorDescription: String? {
         switch self {
         case .invalidTitle: return "予定名を1〜100文字で入力してください。"
+        case .invalidLink: return "リンクはhttpまたはhttpsから始まるURLを入力してください。"
         case .invalidRange: return "終了は開始より後にしてください。"
         case .invalidDetails: return "メモ・場所・タグ・繰り返しの入力内容を確認してください。"
         case .invalidQuickInput: return "開始時刻または「終日」と、予定名を入力してください。"

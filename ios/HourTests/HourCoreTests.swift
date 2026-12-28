@@ -8,6 +8,54 @@ import SwiftUI
 #endif
 
 final class HourCoreTests: XCTestCase {
+    func testMonthlyAndYearlyMilestoneFormats() throws {
+        let calendar = MonthCalendar.gregorian()
+        let start = date(2024, 6, 12)
+        var item = Milestone(title: "記念日", date: start, frequency: .monthly)
+        XCTAssertTrue(item.occurs(on: date(2027, 1, 12), calendar: calendar))
+        XCTAssertFalse(item.occurs(on: date(2027, 1, 13), calendar: calendar))
+        XCTAssertEqual(item.caption(on: date(2027, 1, 12), calendar: calendar), "♡ 記念日 · 944日")
+        item.countMonths = true
+        XCTAssertEqual(item.caption(on: date(2027, 1, 12), calendar: calendar), "♡ 記念日 · 31ヶ月")
+        item.frequency = .yearly
+        XCTAssertFalse(item.occurs(on: date(2027, 1, 12), calendar: calendar))
+        XCTAssertTrue(item.occurs(on: date(2027, 6, 12), calendar: calendar))
+        XCTAssertEqual(item.caption(on: date(2027, 6, 12), calendar: calendar), "♡ 記念日 · 3周年")
+    }
+
+    func testMonthlyMilestoneClampsMonthEndAndWidgetUsesNextMonth() throws {
+        let calendar = MonthCalendar.gregorian()
+        let item = Milestone(title: "月末", date: date(2027, 1, 31), countMonths: true, frequency: .monthly)
+        XCTAssertTrue(item.occurs(on: date(2027, 2, 28), calendar: calendar))
+        XCTAssertEqual(item.caption(on: date(2027, 2, 28), calendar: calendar), "♡ 月末 · 1ヶ月")
+        XCTAssertFalse(item.occurs(on: date(2027, 3, 28), calendar: calendar))
+        let snapshot = WidgetSnapshot(themeIndex: 0, dark: false, events: [], milestones: [item], memory: nil)
+        XCTAssertEqual(snapshot.nextMilestone(from: date(2027, 2, 1), calendar: calendar)?.date, date(2027, 2, 28))
+    }
+
+    func testLegacyLibraryAndMilestoneDecodeWithoutNewFields() throws {
+        let data = Data("{\"version\":1,\"events\":[],\"memories\":[]}".utf8)
+        XCTAssertEqual(try JSONDecoder().decode(HourLibrary.self, from: data).validated().wishes, [])
+        let legacy = Milestone(title: "以前の記念日", date: date(2024, 6, 12), annual: false)
+        let decoded = try JSONDecoder().decode(Milestone.self, from: JSONEncoder().encode(legacy))
+        XCTAssertNil(decoded.frequency)
+        XCTAssertTrue(decoded.occurs(on: legacy.date, calendar: calendar))
+        XCTAssertFalse(decoded.occurs(on: date(2027, 6, 12), calendar: calendar))
+    }
+
+    func testWishLinksAndEventDraftValidation() throws {
+        var wish = WishEntry(title: "カフェ", category: "食事", link: "https://www.instagram.com/p/example/", place: "架空のカフェ")
+        _ = try wish.validated()
+        let draft = try wish.eventDraft.validated()
+        XCTAssertEqual(draft.wishID, wish.id)
+        XCTAssertEqual(draft.relatedLinks, wish.link)
+        XCTAssertEqual(draft.place, wish.place)
+        wish.link = "javascript:alert(1)"
+        XCTAssertThrowsError(try wish.validated())
+        XCTAssertNil(HourLink.url("https://user:password@example.com/"))
+        XCTAssertNil(HourLink.urls("https://example.com\ninvalid"))
+    }
+
     func testWidgetRoutesRoundTripAndRejectInvalidLinks() throws {
         let id = UUID()
         let date = Date(timeIntervalSince1970: 1_800_000_000)
@@ -270,7 +318,7 @@ final class HourCoreTests: XCTestCase {
     }
 
     func testInvalidRecurrenceAndDetailsRejected() {
-        var event = HourEvent(title: "予定", start: date(2026, 12, 1), end: date(2026, 12, 2), tag: 12)
+        var event = HourEvent(title: "予定", start: date(2026, 12, 1), end: date(2026, 12, 2), tag: -1)
         XCTAssertThrowsError(try event.validated())
         event.tag = nil; event.recurrence = EventRecurrence(kind: .custom, interval: 0)
         XCTAssertThrowsError(try event.validated())

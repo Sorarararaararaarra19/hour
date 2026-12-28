@@ -3,6 +3,33 @@ import UIKit
 import Vision
 
 final class HourUITests: XCTestCase {
+    func testWishPersistsAndCreatesLinkedEvent() {
+        let app = launch()
+        app.tabBars.buttons["Wish"].tap()
+        app.buttons["addWish"].tap()
+        let title = app.textFields["wishTitle"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        title.typeText("架空のWish確認")
+        app.buttons["saveWish"].tap()
+        let row = app.staticTexts["架空のWish確認"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        app.buttons["planWish"].tap()
+        let eventTitle = app.textFields["eventTitle"]
+        XCTAssertTrue(eventTitle.waitForExistence(timeout: 10))
+        XCTAssertEqual(eventTitle.value as? String, "架空のWish確認")
+        XCTAssertTrue(app.switches["shareEvent"].exists)
+        app.buttons["saveEvent"].tap()
+        app.terminate()
+        app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
+        app.launch()
+        app.tabBars.buttons["Wish"].tap()
+        XCTAssertTrue(app.staticTexts["架空のWish確認"].firstMatch.waitForExistence(timeout: 10))
+        app.staticTexts["架空のWish確認"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.containing(.staticText, identifier: "架空のWish確認").firstMatch.waitForExistence(timeout: 10))
+    }
+
     override func setUpWithError() throws { continueAfterFailure = false }
 
     private func launch() -> XCUIApplication {
@@ -330,7 +357,8 @@ final class HourUITests: XCTestCase {
         app.tabBars.buttons["memory"].tap()
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 3))
-        app.tabBars.buttons["設定"].tap()
+        app.navigationBars["日記"].buttons.firstMatch.tap()
+        app.buttons["openSettings"].tap()
         let entries = ["widgetSettings", "backupSettings", "planned-外部カレンダー連携",
                        "planned-アカウント", "planned-招待", "planned-端末間同期"]
         for identifier in entries {
@@ -494,7 +522,7 @@ final class HourUITests: XCTestCase {
 
     func testDisplaySettingsPersistAfterRelaunch() {
         let app = launch()
-        app.tabBars.buttons["設定"].tap()
+        app.buttons["openSettings"].tap()
         let toggle = app.switches["darkMode"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
         let before = toggle.value as? String
@@ -511,7 +539,7 @@ final class HourUITests: XCTestCase {
         app.terminate()
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
         app.launch()
-        app.tabBars.buttons["設定"].tap()
+        app.buttons["openSettings"].tap()
         XCTAssertTrue(app.switches["darkMode"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.switches["darkMode"].value as? String, after)
         let fontSetting = app.buttons["fontSetting"]

@@ -157,8 +157,8 @@ struct EventTag: Codable, Identifiable, Equatable {
     }()
     static func decode(_ value: String) -> [EventTag] {
         guard let data = value.data(using: .utf8), let tags = try? JSONDecoder().decode([EventTag].self, from: data),
-              tags.count == 12, Set(tags.map(\.id)) == Set(0..<12) else { return defaults }
-        return tags.sorted { $0.id < $1.id }
+              Set(tags.map(\.id)).count == tags.count, tags.allSatisfy({ $0.id >= 0 }) else { return defaults }
+        return tags
     }
     static func encode(_ tags: [EventTag]) -> String {
         (try? JSONEncoder().encode(tags)).flatMap { String(data: $0, encoding: .utf8) } ?? ""

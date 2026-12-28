@@ -25,32 +25,111 @@ struct HourLibrary: Codable, Equatable {
     var version = 1
     var events: [HourEvent] = []
     var memories: [MemoryEntry] = []
+    var wishes: [WishEntry] = []
+
+    enum CodingKeys: String, CodingKey { case version, events, memories, wishes }
+
+    init(version: Int = 1, events: [HourEvent] = [], memories: [MemoryEntry] = [], wishes: [WishEntry] = []) {
+        self.version = version
+        self.events = events
+        self.memories = memories
+        self.wishes = wishes
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        version = try values.decode(Int.self, forKey: .version)
+        events = try values.decode([HourEvent].self, forKey: .events)
+        memories = try values.decode([MemoryEntry].self, forKey: .memories)
+        wishes = try values.decodeIfPresent([WishEntry].self, forKey: .wishes) ?? []
+    }
+
+    var photoRecords: [MemoryEntry] {
+        memories + wishes.map { MemoryEntry(id: $0.id, date: $0.createdAt, note: $0.title, photoFilename: $0.photoFilename) }
+    }
 
     func validated() throws -> HourLibrary {
         guard version == 1 else { throw LibraryError.unsupportedVersion }
         let events = try events.map { try $0.validated() }
         let memories = try memories.map { try $0.validated() }
+        let wishes = try wishes.map { try $0.validated() }
         guard Set(events.map(\.id)).count == events.count,
-              Set(memories.map(\.id)).count == memories.count else { throw LibraryError.duplicateID }
-        return HourLibrary(events: events, memories: memories)
+              Set(memories.map(\.id)).count == memories.count,
+              Set(wishes.map(\.id)).count == wishes.count,
+              Set(memories.map(\.id)).isDisjoint(with: Set(wishes.map(\.id))) else { throw LibraryError.duplicateID }
+        return HourLibrary(events: events, memories: memories, wishes: wishes)
+    }
+}
+
+struct WishEntry: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var category = ""
+    var link = ""
+    var place = ""
+    var mapPlace: EventMapPlace?
+    var note = ""
+    var photoFilename: String?
+    var createdAt = Date()
+
+    func validated() throws -> WishEntry {
+        var result = self
+        result.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        result.link = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.title.isEmpty, result.title.count <= 100,
+              category.count <= 40, place.count <= 150, note.count <= 3000,
+              mapPlace?.isValid != false else { throw HourError.invalidDetails }
+        guard result.link.isEmpty || HourLink.url(result.link) != nil else { throw HourError.invalidLink }
+        _ = try MemoryEntry(id: id, date: createdAt, note: result.title, photoFilename: photoFilename).validated()
+        return result
+    }
+
+    var eventDraft: HourEvent {
+        let calendar = MonthCalendar.gregorian()
+        let start = calendar.date(bySettingHour: 11, minute: 0, second: 0, of: Date()) ?? Date()
+        return HourEvent(title: title, start: start, end: start.addingTimeInterval(3600),
+                         note: note, place: place, recurrence: EventRecurrence(), mapPlace: mapPlace,
+                         relatedLinks: link.isEmpty ? nil : link, wishID: id)
+    }
+}
+
+enum HourLink {
+    static func url(_ text: String) -> URL? {
+        guard text.count <= 2000, let url = URL(string: text),
+              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
+    static func urls(_ text: String) -> [URL]? {
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard lines.count <= 10 else { return nil }
+        let urls = lines.compactMap(url)
+        return urls.count == lines.count ? urls : nil
     }
 }
 
 enum PhotoChange { case keep, remove, replace(Data) }
 
 struct Milestone: Codable, Identifiable, Equatable {
+    enum Frequency: String, Codable, CaseIterable { case monthly = "毎月表示", yearly = "年ごと表示" }
     var id = UUID()
     var title: String
     var date: Date
     var birthday = false
     var annual = true
     var countMonths = false
+    var frequency: Frequency?
 
     func occurs(on day: Date, calendar: Calendar) -> Bool {
         let base = calendar.startOfDay(for: date)
         let target = calendar.startOfDay(for: day)
         guard target >= base else { return false }
-        if !annual { return target == base }
+        if !birthday, frequency == .monthly {
+            let number = min(calendar.component(.day, from: base), calendar.range(of: .day, in: .month, for: target)!.count)
+            return calendar.component(.day, from: target) == number
+        }
+        if !annual && frequency == nil { return target == base }
         let month = calendar.component(.month, from: base)
         var number = calendar.component(.day, from: base)
         if month == 2, number == 29, calendar.range(of: .day, in: .month, for: day)?.count == 28 { number = 28 }
@@ -60,6 +139,16 @@ struct Milestone: Codable, Identifiable, Equatable {
     func caption(on day: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: day))
         if birthday { return "🎂 \(title) · \(calendar.component(.year, from: day) - calendar.component(.year, from: date))歳" }
+        if frequency == .yearly { return "♡ \(title) · \(calendar.component(.year, from: day) - calendar.component(.year, from: date))周年" }
+        if frequency == .monthly {
+            if countMonths {
+                let months = (calendar.component(.year, from: day) - calendar.component(.year, from: date)) * 12
+                    + calendar.component(.month, from: day) - calendar.component(.month, from: date)
+                return "♡ \(title) · \(months)ヶ月"
+            }
+            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: day)).day ?? 0
+            return "♡ \(title) · \(days)日"
+        }
         if countMonths { return "♡ \(title) · \(parts.year ?? 0)年\(parts.month ?? 0)ヶ月目" }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: day)).day ?? 0
         return "♡ \(title) · \(days + 1)日目"

@@ -21,6 +21,8 @@ struct EventEditorView: View {
     @State private var showingPlaceSearch = false
     @State private var tag = -1
     @State private var recurrence = EventRecurrence()
+    @State private var shared = false
+    @State private var relatedLinks = ""
     @State private var confirmingDelete = false
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     let onSave: (HourEvent) -> Void
@@ -28,8 +30,10 @@ struct EventEditorView: View {
     private let editingSingleOccurrence: Bool
     private let selectedDay: Date
 
-    init(selectedDay: Date, event: HourEvent? = nil, suggestedStart: Date? = nil,
+    init(selectedDay: Date, event: HourEvent? = nil, draft: HourEvent? = nil, suggestedStart: Date? = nil,
          editingSingleOccurrence: Bool = false, onSave: @escaping (HourEvent) -> Void) {
+        let existing = event
+        let event = event ?? draft
         let calendar = MonthCalendar.gregorian()
         let date = suggestedStart ?? calendar.date(bySettingHour: 9, minute: 0, second: 0, of: selectedDay)!
         _start = State(initialValue: event?.start ?? date)
@@ -44,12 +48,17 @@ struct EventEditorView: View {
         _tag = State(initialValue: event?.tag ?? -1)
         _recurrence = State(initialValue: event?.recurrence ?? EventRecurrence())
         _title = State(initialValue: event?.title ?? "")
+        _shared = State(initialValue: event?.shared ?? false)
+        _relatedLinks = State(initialValue: event?.relatedLinks ?? "")
         _mode = State(initialValue: event == nil && suggestedStart == nil ? .quick : .details)
-        original = event
+        original = existing
+        sourceWishID = event?.wishID
         self.editingSingleOccurrence = editingSingleOccurrence
         self.selectedDay = selectedDay
         self.onSave = onSave
     }
+
+    private let sourceWishID: UUID?
 
     private var quickResult: Result<HourEvent, Error> {
         Result { try QuickEventParser.parse(quickText, now: parsingNow, selectedDay: selectedDay, tag: tag < 0 ? nil : tag) }
@@ -58,7 +67,7 @@ struct EventEditorView: View {
     private var canSave: Bool {
         if mode == .quick { if case .success = quickResult { return true }; return false }
         let rangeValid = allDay ? MonthCalendar.gregorian().startOfDay(for: end) >= MonthCalendar.gregorian().startOfDay(for: start) : end > start
-        return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && title.count <= 100 && rangeValid && note.count <= 3000 && place.count <= 150
+        return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && title.count <= 100 && rangeValid && note.count <= 3000 && place.count <= 150 && HourLink.urls(relatedLinks) != nil && recurrence.isValid
     }
 
     var body: some View {
@@ -83,6 +92,7 @@ struct EventEditorView: View {
                             case .success(let event):
                                 Text(event.title).font(typography.font(.headline))
                                 Text(event.dateCaption())
+                                LabeledContent("繰り返し（必須）", value: "なし")
                                 if let place = event.place { Label(place, systemImage: "mappin") }
                                 Button("詳細入力で調整") { mode = .details }
                             case .failure(let error):
@@ -91,14 +101,14 @@ struct EventEditorView: View {
                         }.listRowBackground(theme.white)
                     }
                 } else {
-                    Section("予定") {
+                    Section("タイトル・日付・時間（必須）") {
                         TextField("予定名", text: $title).accessibilityIdentifier("eventTitle")
                         Toggle("終日", isOn: $allDay)
                         DatePicker("開始", selection: $start, displayedComponents: allDay ? [.date] : [.date, .hourAndMinute])
                         DatePicker("終了", selection: $end, displayedComponents: allDay ? [.date] : [.date, .hourAndMinute])
                         if !allDay && end <= start { Text("終了は開始より後にしてください。").foregroundStyle(theme.rust) }
                     }.listRowBackground(theme.white)
-                    Section("詳細") {
+                    Section("繰り返し（必須）") {
                         if !editingSingleOccurrence {
                             Picker("繰り返し", selection: $recurrence.kind) {
                                 ForEach(EventRecurrence.Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -110,6 +120,14 @@ struct EventEditorView: View {
                                 }
                             }
                         }
+                        if editingSingleOccurrence { LabeledContent("繰り返し", value: "なし（この回のみ）") }
+                    }.listRowBackground(theme.white)
+                    Section {
+                        Toggle("この予定を共有する", isOn: $shared).accessibilityIdentifier("shareEvent")
+                    } footer: {
+                        Text("共有機能は準備中です。現在は選択内容と予定をこの端末に保存します。")
+                    }
+                    Section("詳細（任意）") {
                         TextField("場所", text: Binding(get: { place }, set: { value in
                             if value != place { mapPlace = nil }
                             place = value
@@ -121,6 +139,9 @@ struct EventEditorView: View {
                             .accessibilityIdentifier("searchEventPlace")
                         tagPicker
                         TextField("メモ", text: $note, axis: .vertical).lineLimit(3...8).accessibilityIdentifier("eventNote")
+                        TextField("関連リンク（1行に1件）", text: $relatedLinks, axis: .vertical)
+                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .accessibilityIdentifier("eventLinks")
                         if original?.isRecurring == true {
                             Text(editingSingleOccurrence ? "この回だけを個別の予定として保存します。" : "個別に保存した回を除き、シリーズ全体に適用します。")
                                 .font(typography.font(.caption)).foregroundStyle(theme.muted)
@@ -216,7 +237,7 @@ struct EventEditorView: View {
     private func save() {
         do {
             // Save exactly the dates shown in the preview, even if midnight passed.
-            let event: HourEvent
+            var event: HourEvent
             if mode == .quick {
                 event = try quickResult.get()
             } else {
@@ -227,8 +248,13 @@ struct EventEditorView: View {
                                       title: title, start: first, end: last,
                                       allDay: allDay, note: note, place: place, tag: tag < 0 ? nil : tag,
                                       recurrence: editingSingleOccurrence ? nil : recurrence, mapPlace: mapPlace,
-                                      excludedOccurrenceIndices: editingSingleOccurrence ? nil : original?.excludedOccurrenceIndices).validated()
+                                      excludedOccurrenceIndices: editingSingleOccurrence ? nil : original?.excludedOccurrenceIndices,
+                                      shared: shared, relatedLinks: relatedLinks, wishID: sourceWishID).validated()
             }
+            event.shared = shared
+            event.relatedLinks = relatedLinks
+            event.wishID = sourceWishID
+            if event.recurrence == nil { event.recurrence = EventRecurrence() }
             if editingSingleOccurrence, let original { try store.changeOccurrence(original, replacement: event) }
             else { try store.saveEvent(event, editing: original != nil) }
             onSave(event)

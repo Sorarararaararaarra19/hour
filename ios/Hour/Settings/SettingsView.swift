@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 import UIKit
 
 struct SettingsView: View {
+    var presented = false
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.hourPalette) private var theme
     @Environment(\.hourTypography) private var typography
     @AppStorage("hour.theme", store: HourPreferences.defaults) private var themeIndex = 0
@@ -15,6 +17,7 @@ struct SettingsView: View {
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tags = ""
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestones = ""
     @State private var icon: HourAppIcon = .standard
+    @AppStorage("hour.notificationsEnabled", store: HourPreferences.defaults) private var notificationsEnabled = false
 
     private var themeName: String {
         let themes = HourPalette.themes
@@ -83,7 +86,13 @@ struct SettingsView: View {
                         }
                     }
                     NavigationLink { TagSettingsView() } label: {
-                        LabeledContent("予定のタグ", value: "\(tagCount) / 12")
+                        LabeledContent("タグ", value: "\(tagCount)件")
+                    }
+                    NavigationLink("通知") {
+                        Form {
+                            Toggle("通知を受け取る", isOn: $notificationsEnabled)
+                            Text("アプリ全体の通知をまとめて設定します。通知配信は準備中です。")
+                        }.navigationTitle("通知")
                     }
                     plannedSetting("外部カレンダー連携", detail: "選んだ外部カレンダーの予定を取り込みます。")
                 }.listRowBackground(theme.white)
@@ -128,6 +137,7 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden).background(theme.paper).foregroundStyle(theme.ink)
             .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)
+            .toolbar { if presented { ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } } } }
         }
         .onAppear { icon = HourAppIcon.allCases.first { $0.systemName == UIApplication.shared.alternateIconName } ?? .standard }
     }
@@ -187,7 +197,7 @@ private struct BackupSettingsView: View {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 let count = try store.restore(LibraryBackup.read(from: url))
-                report("予定\(count.events)件、memory\(count.memories)件を追加しました。")
+                report("予定\(count.events)件、memory\(count.memories)件、Wish\(count.wishes)件を追加しました。")
             } catch { report("復元できませんでした。\(error.localizedDescription)") }
         }
         .alert("バックアップと復元", isPresented: $showingResult) {
@@ -219,22 +229,31 @@ private struct BackupDocument: FileDocument {
 
 struct TagSettingsView: View {
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
+    @AppStorage("hour.nextTagID", store: HourPreferences.defaults) private var nextID = 12
     @State private var tags = EventTag.defaults
+    @State private var newName = ""
     var body: some View {
         Form {
             ForEach($tags) { $tag in
-                Section("タグ \(tag.id + 1)") {
-                    TextField("名前", text: $tag.name)
-                    TextField("絵文字", text: $tag.emoji)
-                    ColorPicker("色", selection: Binding(get: { tag.color }, set: { color in
-                        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
-                        tag.hex = UInt32(r * 255) << 16 | UInt32(g * 255) << 8 | UInt32(b * 255)
-                    }), supportsOpacity: false)
-                }
+                TextField("タグ名", text: $tag.name)
+            }.onDelete { tags.remove(atOffsets: $0) }
+                .onMove { tags.move(fromOffsets: $0, toOffset: $1) }
+            Section("タグを追加") {
+                TextField("新しいタグ名", text: $newName).accessibilityIdentifier("newTagName")
+                Button("タグを追加") {
+                    let name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(24))
+                    let id = max(nextID, (tags.map(\.id).max() ?? -1) + 1)
+                    tags.append(EventTag(id: id, name: name, hex: EventTag.defaults[id % EventTag.defaults.count].hex))
+                    nextID = id + 1
+                    newName = ""
+                }.disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-        }.navigationTitle("予定のタグ")
-            .onAppear { tags = EventTag.decode(tagsJSON) }
+        }.navigationTitle("タグ")
+            .toolbar { EditButton() }
+            .onAppear {
+                tags = EventTag.decode(tagsJSON)
+                nextID = max(nextID, (tags.map(\.id).max() ?? -1) + 1)
+            }
             .onChange(of: tags) { _, value in tagsJSON = EventTag.encode(value.map { tag in
                 var result = tag; result.name = String(tag.name.prefix(24)); result.emoji = String(tag.emoji.prefix(1)); return result
             }) }
@@ -244,22 +263,91 @@ struct TagSettingsView: View {
 struct MilestoneSettingsView: View {
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var json = ""
     @State private var rows: [Milestone] = []
+    @State private var editing: Milestone?
     var body: some View {
-        Form {
-            ForEach($rows) { $row in
-                Section {
-                    TextField("名前", text: $row.title)
-                    Picker("種類", selection: $row.birthday) { Text("記念日").tag(false); Text("誕生日").tag(true) }
-                    DatePicker("起点の日付・生年月日", selection: $row.date, displayedComponents: .date)
-                    Toggle("毎年繰り返す", isOn: $row.annual)
-                    Picker("経過の表示", selection: $row.countMonths) { Text("日数").tag(false); Text("年・月").tag(true) }
-                }
+        List {
+            ForEach(rows) { row in
+                Button { editing = row } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(row.title).font(.headline)
+                        Text(row.date.formatted(date: .abbreviated, time: .omitted)).font(.caption)
+                        if !row.birthday {
+                            Text(row.frequency?.rawValue ?? (row.annual ? "毎年（以前の設定）" : "初回のみ（以前の設定）"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 4)
+                }.buttonStyle(.plain)
             }.onDelete { rows.remove(atOffsets: $0) }
-            Button("記念日・誕生日を追加") { rows.append(Milestone(title: "", date: Date())) }
-            Text("2月29日は、うるう年以外には2月28日に表示します。左へスワイプすると削除できます。")
+            Button("記念日・誕生日を追加") { editing = Milestone(title: "", date: Date(), frequency: .yearly) }
+                .accessibilityIdentifier("addMilestone")
+            Text("月末の日付がない月は、その月の最終日に表示します。左へスワイプすると削除できます。")
                 .font(.caption)
         }.navigationTitle("記念日・誕生日")
             .onAppear { rows = Milestone.decode(json) }
             .onChange(of: rows) { _, value in json = Milestone.encode(value.filter { !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) }
+            .sheet(item: $editing) { item in
+                MilestoneEditorView(item: item) { value in
+                    if let index = rows.firstIndex(where: { $0.id == value.id }) { rows[index] = value }
+                    else { rows.append(value) }
+                }
+            }
+    }
+}
+
+struct MilestoneEditorView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var item: Milestone
+    let onSave: (Milestone) -> Void
+    private let calendar = MonthCalendar.gregorian()
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("名前", text: $item.title).accessibilityIdentifier("milestoneTitle")
+                    Picker("種類", selection: $item.birthday) { Text("記念日").tag(false); Text("誕生日").tag(true) }
+                    DatePicker(item.birthday ? "生年月日" : "はじまりの日", selection: $item.date, displayedComponents: .date)
+                }
+                if !item.birthday {
+                    Section("表示する頻度") {
+                        Picker("表示する頻度", selection: Binding(get: { item.frequency ?? .yearly }, set: { item.frequency = $0 })) {
+                            ForEach(Milestone.Frequency.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented)
+                        if item.frequency == .monthly {
+                            Picker("毎月の表示", selection: $item.countMonths) {
+                                Text("経過日数").tag(false)
+                                Text("○ヶ月").tag(true)
+                            }.pickerStyle(.segmented)
+                        } else { LabeledContent("表示形式", value: "○周年") }
+                    }
+                }
+                Section("カレンダーでの表示例") {
+                    let preview = previewDate
+                    Text(preview.formatted(date: .abbreviated, time: .omitted))
+                    Text(item.caption(on: preview, calendar: calendar)).font(.headline)
+                }
+            }
+            .navigationTitle("記念日・誕生日を編集").navigationBarTitleDisplayMode(.inline)
+            .onAppear { if item.frequency == nil { item.frequency = .yearly } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        item.title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        item.annual = true
+                        onSave(item)
+                        dismiss()
+                    }.disabled(item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.title.count > 100)
+                }
+            }
+        }
+    }
+
+    private var previewDate: Date {
+        let start = max(calendar.startOfDay(for: Date()), calendar.startOfDay(for: item.date))
+        for offset in 0...366 {
+            if let day = calendar.date(byAdding: .day, value: offset, to: start), item.occurs(on: day, calendar: calendar) { return day }
+        }
+        return item.date
     }
 }
