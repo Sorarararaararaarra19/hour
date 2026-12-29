@@ -42,14 +42,14 @@ final class HourUITests: XCTestCase {
             XCTAssertTrue(header.waitForExistence(timeout: 10))
             let logo = header.staticTexts["hourLogo"]
             XCTAssertTrue(logo.isHittable)
-            XCTAssertGreaterThanOrEqual(logo.frame.minY, app.frame.minY + 10, "Logo must stay below the screen edge: \(logo.frame)")
-            XCTAssertLessThan(logo.frame.maxY, app.frame.minY + app.frame.height / 3)
+            XCTAssertGreaterThanOrEqual(logo.frame.minY, 10, "Logo must stay below the screen edge: \(logo.frame)")
+            XCTAssertLessThan(logo.frame.maxY, UIScreen.main.bounds.height / 3)
             for name in ["Wish", "Calendar", "memory"] {
                 XCTAssertFalse(header.staticTexts[name].exists)
             }
             let addIdentifier = tab == "Wish" ? "addWish" : tab == "Calendar" ? "addEvent" : "addMemory"
             XCTAssertTrue(app.buttons[addIdentifier].isHittable)
-            let attachment = XCTAttachment(screenshot: app.screenshot())
+            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = "approved-design-" + tab
             attachment.lifetime = .keepAlways
             add(attachment)
