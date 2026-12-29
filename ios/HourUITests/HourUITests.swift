@@ -39,8 +39,14 @@ final class HourUITests: XCTestCase {
         let eventTitle = app.textFields["eventTitle"]
         XCTAssertTrue(eventTitle.waitForExistence(timeout: 10))
         XCTAssertEqual(eventTitle.value as? String, "架空のWish確認")
-        XCTAssertTrue(app.buttons["eventTag"].label.contains("家族"))
-        let eventPlace = app.textFields["eventPlace"]
+        let eventTag = app.buttons["eventTag"]
+        for _ in 0..<5 {
+            if eventTag.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(eventTag.isHittable)
+        XCTAssertTrue((eventTag.label + " " + (eventTag.value as? String ?? "")).contains("家族"))
+        let eventPlace = editorField("eventPlace", in: app)
         let eventSearch = app.buttons["searchEventPlace"]
         XCTAssertLessThan(abs(eventPlace.frame.midY - eventSearch.frame.midY), 24)
         let editorImage = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
