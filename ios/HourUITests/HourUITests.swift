@@ -643,6 +643,9 @@ final class HourUITests: XCTestCase {
     }
 
     func testCalendarBandsAndTimeSlotDraft() {
+        // The Intel simulator completed every check in 135s; keep the same
+        // assertions while allowing headroom for its slower accessibility queries.
+        executionTimeAllowance = 240
         let app = XCUIApplication()
         app.launchEnvironment["HOUR_UI_TESTING"] = "1"
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = "1"
