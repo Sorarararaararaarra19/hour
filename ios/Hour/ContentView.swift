@@ -36,8 +36,10 @@ struct ContentView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .foregroundStyle(tab == item ? theme.ink : theme.muted)
+                        .background(theme.white)
                         .overlay(alignment: .top) {
                             Rectangle().fill(tab == item ? theme.green : .clear).frame(width: 28, height: 2)
+                                .allowsHitTesting(false)
                         }
                         .contentShape(Rectangle())
                     }
@@ -49,7 +51,7 @@ struct ContentView: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
             .background(theme.white)
-            .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 0.5) }
+            .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 0.5).allowsHitTesting(false) }
             .accessibilityElement(children: .contain).accessibilityIdentifier("hourTabBar")
         }
         .onOpenURL { url in

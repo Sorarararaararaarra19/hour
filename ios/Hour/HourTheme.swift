@@ -159,7 +159,7 @@ struct HourTagLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(tag.color).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(tag.label).foregroundStyle(theme.ink)
+            Text(tag.label.isEmpty ? "タグ \(tag.id + 1)" : tag.label).foregroundStyle(theme.ink)
         }
         .accessibilityElement(children: .combine)
     }
@@ -173,7 +173,13 @@ struct HourTagPicker: View {
         Picker("タグ", selection: $selection) {
             Text("なし").tag(-1)
             ForEach(EventTag.decode(tagsJSON).filter { !$0.name.isEmpty || $0.id == selection }) { tag in
-                HourTagLabel(tag: tag).tag(tag.id)
+                Label {
+                    Text(tag.label.isEmpty ? "タグ \(tag.id + 1)" : tag.label)
+                } icon: {
+                    Image(systemName: "circle.fill").foregroundStyle(tag.color)
+                }
+                .accessibilityLabel(tag.label.isEmpty ? "タグ \(tag.id + 1)" : tag.label)
+                .tag(tag.id)
             }
             if selection >= 0, !EventTag.decode(tagsJSON).contains(where: { $0.id == selection }) {
                 Text("削除されたタグ").tag(selection)
@@ -211,7 +217,7 @@ struct HourPlaceField: View {
                 Text(address).font(.caption).foregroundStyle(theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }.accessibilityIdentifier("placeFieldRow")
+        }
     }
 }
 

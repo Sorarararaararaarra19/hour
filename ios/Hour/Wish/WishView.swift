@@ -69,7 +69,10 @@ struct WishListView: View {
             }
             .font(typography.font(.subheadline).weight(selected ? .semibold : .regular))
             .padding(.horizontal, 8).frame(minHeight: 44)
-            .overlay(alignment: .bottom) { Rectangle().fill(selected ? theme.ink : .clear).frame(height: 2) }
+            .background(theme.paper).contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(selected ? theme.ink : .clear).frame(height: 2).allowsHitTesting(false)
+            }
         }
         .buttonStyle(.plain).accessibilityLabel(tag?.label ?? "すべて")
         .accessibilityIdentifier(tag.map { "wishFilter-\($0.id)" } ?? "wishFilter-all")
