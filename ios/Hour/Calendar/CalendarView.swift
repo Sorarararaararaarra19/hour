@@ -272,7 +272,7 @@ struct CalendarView: View {
             }
             ForEach(entries) { event in
                 Button { viewingEvent = event } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
                     RoundedRectangle(cornerRadius: 2).fill(eventColor(event)).frame(width: 3, height: 42)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(event.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
