@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   unsigned-device-archive:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
@@ -46,7 +46,7 @@ jobs:
     # Explicit opt-in, only a trusted branch push/manual run. No PR event,
     # no account login, no provisioning updates and no upload command.
     if: ${{ vars.HOUR_DEVICE_SIGNING_ENABLED == 'true' && github.repository == 'Sorarararaararaarra19/hour' && github.ref == 'refs/heads/codex/hour-ios-local-memory' }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
