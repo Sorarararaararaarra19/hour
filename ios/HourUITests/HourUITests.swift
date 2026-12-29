@@ -12,7 +12,7 @@ final class HourUITests: XCTestCase {
         title.tap()
         title.typeText("架空のWish確認")
         app.buttons["saveWish"].tap()
-        let row = app.staticTexts["架空のWish確認"].firstMatch
+        let row = app.buttons["架空のWish確認"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         app.buttons["planWish"].tap()
@@ -25,9 +25,10 @@ final class HourUITests: XCTestCase {
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
         app.launch()
         app.tabBars.buttons["Wish"].tap()
-        XCTAssertTrue(app.staticTexts["架空のWish確認"].firstMatch.waitForExistence(timeout: 10))
-        app.staticTexts["架空のWish確認"].firstMatch.tap()
-        XCTAssertTrue(app.buttons.containing(.staticText, identifier: "架空のWish確認").firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let linkedEvent = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のWish確認")).firstMatch
+        XCTAssertTrue(linkedEvent.waitForExistence(timeout: 10))
     }
 
     override func setUpWithError() throws { continueAfterFailure = false }

@@ -9,7 +9,6 @@ import SwiftUI
 
 final class HourCoreTests: XCTestCase {
     func testMonthlyAndYearlyMilestoneFormats() throws {
-        let calendar = MonthCalendar.gregorian()
         let start = date(2024, 6, 12)
         var item = Milestone(title: "記念日", date: start, frequency: .monthly)
         XCTAssertTrue(item.occurs(on: date(2027, 1, 12), calendar: calendar))
@@ -24,7 +23,6 @@ final class HourCoreTests: XCTestCase {
     }
 
     func testMonthlyMilestoneClampsMonthEndAndWidgetUsesNextMonth() throws {
-        let calendar = MonthCalendar.gregorian()
         let item = Milestone(title: "月末", date: date(2027, 1, 31), countMonths: true, frequency: .monthly)
         XCTAssertTrue(item.occurs(on: date(2027, 2, 28), calendar: calendar))
         XCTAssertEqual(item.caption(on: date(2027, 2, 28), calendar: calendar), "♡ 月末 · 1ヶ月")

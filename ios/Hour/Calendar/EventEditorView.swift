@@ -159,6 +159,7 @@ struct EventEditorView: View {
                         .font(typography.font(.caption)).foregroundStyle(theme.muted)
                 }.listRowBackground(Color.clear)
             }
+            .id(mode)
             .scrollContentBackground(.hidden).background(theme.paper)
             .foregroundStyle(theme.ink)
             .navigationTitle(editingSingleOccurrence ? "この回を編集" : original == nil ? "予定を追加" : "予定を編集")
