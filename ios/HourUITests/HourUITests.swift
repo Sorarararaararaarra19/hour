@@ -40,7 +40,10 @@ final class HourUITests: XCTestCase {
             XCTAssertTrue(navigation.isSelected)
             let header = app.otherElements["hourHeader"]
             XCTAssertTrue(header.waitForExistence(timeout: 10))
-            XCTAssertTrue(header.staticTexts["hourLogo"].exists)
+            let logo = header.staticTexts["hourLogo"]
+            XCTAssertTrue(logo.isHittable)
+            XCTAssertGreaterThanOrEqual(logo.frame.minY, app.frame.minY + 10, "Logo must stay below the screen edge: \(logo.frame)")
+            XCTAssertLessThan(logo.frame.maxY, app.frame.minY + app.frame.height / 3)
             for name in ["Wish", "Calendar", "memory"] {
                 XCTAssertFalse(header.staticTexts[name].exists)
             }

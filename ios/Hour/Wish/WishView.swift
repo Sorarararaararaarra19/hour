@@ -42,7 +42,7 @@ struct WishListView: View {
                             } description: {
                                 Text("行きたい場所やリンクを保存しましょう。")
                             } actions: {
-                                Button("最初のWishを追加") { showingEditor = true }.buttonStyle(.borderedProminent)
+                                Button("最初のWishを追加") { showingEditor = true }.buttonStyle(HourPrimaryButton())
                                     .disabled(store.loadError != nil)
                             }
                         }
