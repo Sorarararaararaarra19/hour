@@ -8,7 +8,7 @@ import XCTest
 final class LibraryStorageTests: XCTestCase {
     func testWishPhotoSaveEditRelaunchBackupAndRestore() throws {
         let disk = storage()
-        var wish = WishEntry(title: "架空のカフェ", category: "カフェ", link: "https://example.com/cafe")
+        var wish = WishEntry(title: "架空のカフェ", category: "カフェ", tag: 12, link: "https://example.com/cafe")
         var library = try disk.savingWish(wish, photo: .replace(photo), editing: false, in: HourLibrary())
         wish = try XCTUnwrap(library.wishes.first)
         let name = try XCTUnwrap(wish.photoFilename)
@@ -21,6 +21,8 @@ final class LibraryStorageTests: XCTestCase {
         let target = storage()
         let restored = try target.restoring(backup, into: HourLibrary())
         XCTAssertEqual(restored.wishes.first?.note, wish.note)
+        XCTAssertEqual(restored.wishes.first?.tag, 12)
+        XCTAssertEqual(restored.wishes.first?.eventDraft.tag, 12)
         XCTAssertNotEqual(restored.wishes.first?.photoFilename, name)
         XCTAssertEqual(try target.load(), restored)
         XCTAssertEqual(try target.restoring(backup, into: restored), restored)

@@ -65,6 +65,7 @@ struct WishEntry: Codable, Identifiable, Equatable {
     var id = UUID()
     var title: String
     var category = ""
+    var tag: Int? = nil
     var link = ""
     var place = ""
     var mapPlace: EventMapPlace?
@@ -77,7 +78,7 @@ struct WishEntry: Codable, Identifiable, Equatable {
         result.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         result.link = link.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !result.title.isEmpty, result.title.count <= 100,
-              category.count <= 40, place.count <= 150, note.count <= 3000,
+              category.count <= 40, tag == nil || tag! >= 0, place.count <= 150, note.count <= 3000,
               mapPlace?.isValid != false else { throw HourError.invalidDetails }
         guard result.link.isEmpty || HourLink.url(result.link) != nil else { throw HourError.invalidLink }
         _ = try MemoryEntry(id: id, date: createdAt, note: result.title, photoFilename: photoFilename).validated()
@@ -88,8 +89,51 @@ struct WishEntry: Codable, Identifiable, Equatable {
         let calendar = MonthCalendar.gregorian()
         let start = calendar.date(bySettingHour: 11, minute: 0, second: 0, of: Date()) ?? Date()
         return HourEvent(title: title, start: start, end: start.addingTimeInterval(3600),
-                         note: note, place: place, recurrence: EventRecurrence(), mapPlace: mapPlace,
+                         note: note, place: place, tag: tag, recurrence: EventRecurrence(), mapPlace: mapPlace,
                          relatedLinks: link.isEmpty ? nil : link, wishID: id)
+    }
+}
+
+struct EventTag: Codable, Identifiable, Equatable {
+    var id: Int
+    var name: String
+    var emoji: String = ""
+    var hex: UInt32
+    var label: String { [emoji, name].filter { !$0.isEmpty }.joined(separator: " ") }
+    static let defaults: [EventTag] = {
+        let colors: [UInt32] = [0x41834e,0xc45078,0x347db0,0xc66a24,0x8057ad,0xb28b18,0x238a83,0x936147,0xad66a1,0x596fc1,0xd35449,0x687078]
+        let names = ["家族","","お出かけ","","","","","","","仕事","","その他"]
+        return colors.indices.map { EventTag(id: $0, name: names[$0], hex: colors[$0]) }
+    }()
+    static func decode(_ value: String) -> [EventTag] {
+        guard let data = value.data(using: .utf8), let tags = try? JSONDecoder().decode([EventTag].self, from: data),
+              Set(tags.map(\.id)).count == tags.count, tags.allSatisfy({ $0.id >= 0 && $0.hex <= 0xFFFFFF }) else { return defaults }
+        return tags
+    }
+    static func encode(_ tags: [EventTag]) -> String {
+        (try? JSONEncoder().encode(tags)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+
+    // Preserve old category names and reuse existing IDs/colors. A removed tag
+    // must not be recreated from the legacy category on the next launch.
+    static func migratingWishCategories(in source: HourLibrary, tags: [EventTag], nextID: Int)
+        -> (library: HourLibrary, tags: [EventTag], nextID: Int) {
+        var library = source
+        var tags = tags
+        var nextID = max(nextID, (tags.map(\.id).max() ?? -1) + 1)
+        for index in library.wishes.indices where library.wishes[index].tag == nil {
+            let name = library.wishes[index].category.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            if let existing = tags.first(where: { $0.name == name }) {
+                library.wishes[index].tag = existing.id
+            } else {
+                let id = nextID
+                nextID += 1
+                tags.append(EventTag(id: id, name: name, hex: defaults[id % defaults.count].hex))
+                library.wishes[index].tag = id
+            }
+        }
+        return (library, tags, nextID)
     }
 }
 

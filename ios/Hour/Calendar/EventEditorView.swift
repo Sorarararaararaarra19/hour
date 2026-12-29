@@ -24,7 +24,6 @@ struct EventEditorView: View {
     @State private var shared = false
     @State private var relatedLinks = ""
     @State private var confirmingDelete = false
-    @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     let onSave: (HourEvent) -> Void
     private let original: HourEvent?
     private let editingSingleOccurrence: Bool
@@ -128,15 +127,8 @@ struct EventEditorView: View {
                         Text("共有機能は準備中です。現在は選択内容と予定をこの端末に保存します。")
                     }
                     Section("詳細（任意）") {
-                        TextField("場所", text: Binding(get: { place }, set: { value in
-                            if value != place { mapPlace = nil }
-                            place = value
-                        })).accessibilityIdentifier("eventPlace")
-                        if let address = mapPlace?.address, !address.isEmpty, address != place {
-                            Text(address).font(typography.font(.caption)).foregroundStyle(theme.muted)
-                        }
-                        Button("施設・住所を検索") { showingPlaceSearch = true }
-                            .accessibilityIdentifier("searchEventPlace")
+                        HourPlaceField(name: $place, location: $mapPlace, fieldIdentifier: "eventPlace",
+                                       searchIdentifier: "searchEventPlace") { showingPlaceSearch = true }
                         tagPicker
                         TextField("メモ", text: $note, axis: .vertical).lineLimit(3...8).accessibilityIdentifier("eventNote")
                         TextField("関連リンク（1行に1件）", text: $relatedLinks, axis: .vertical)
@@ -210,12 +202,7 @@ struct EventEditorView: View {
     }
 
     private var tagPicker: some View {
-        Picker("タグ", selection: $tag) {
-            Text("なし").tag(-1)
-            ForEach(EventTag.decode(tagsJSON).filter { !$0.name.isEmpty || $0.id == tag }) { item in
-                Text(item.label.isEmpty ? "タグ \(item.id + 1)" : item.label).tag(item.id)
-            }
-        }.accessibilityIdentifier("eventTag")
+        HourTagPicker(selection: $tag, identifier: "eventTag")
     }
 
     private func applyQuickDraft(_ event: HourEvent) {

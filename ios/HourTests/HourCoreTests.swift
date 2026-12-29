@@ -8,6 +8,40 @@ import SwiftUI
 #endif
 
 final class HourCoreTests: XCTestCase {
+    func testLegacyWishCategoriesReuseSharedTagsAndMigrateOnlyOnce() throws {
+        let family = EventTag(id: 5, name: "家族", hex: 0x123456)
+        let source = HourLibrary(wishes: [WishEntry(title: "A", category: "家族"),
+                                         WishEntry(title: "B", category: " カフェ "),
+                                         WishEntry(title: "C", category: "カフェ")])
+        let migrated = EventTag.migratingWishCategories(in: source, tags: [family], nextID: 20)
+        XCTAssertEqual(migrated.library.wishes.map(\.tag), [5, 20, 20])
+        XCTAssertEqual(migrated.tags.map(\.name), ["家族", "カフェ"])
+        XCTAssertEqual(migrated.tags.first, family)
+        XCTAssertEqual(migrated.nextID, 21)
+        XCTAssertEqual(migrated.library.wishes[1].id, source.wishes[1].id)
+        let repeated = EventTag.migratingWishCategories(in: migrated.library, tags: migrated.tags, nextID: migrated.nextID)
+        XCTAssertEqual(repeated.library, migrated.library)
+        XCTAssertEqual(repeated.tags, migrated.tags)
+        let removed = EventTag.migratingWishCategories(in: migrated.library, tags: [family], nextID: 21)
+        XCTAssertEqual(removed.tags, [family], "A deleted tag must not be recreated from the retained legacy name")
+    }
+
+    func testOldWishArchiveAndSharedTagColorRoundTrip() throws {
+        let wish = WishEntry(title: "以前のWish", category: "食事")
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(wish)) as? [String: Any])
+        object.removeValue(forKey: "tag")
+        let old = try JSONDecoder().decode(WishEntry.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertNil(old.tag)
+        XCTAssertEqual(old.category, "食事")
+        let tags = [EventTag(id: 17, name: "旅行", hex: 0x735B91)]
+        XCTAssertEqual(EventTag.decode(EventTag.encode(tags)), tags)
+        var tagged = old
+        tagged.tag = 17
+        XCTAssertEqual(tagged.eventDraft.tag, 17)
+        tagged.tag = -1
+        XCTAssertThrowsError(try tagged.validated())
+    }
+
     func testMonthlyAndYearlyMilestoneFormats() throws {
         let start = date(2024, 6, 12)
         var item = Milestone(title: "記念日", date: start, frequency: .monthly)
@@ -328,6 +362,15 @@ final class HourCoreTests: XCTestCase {
 
 #if !SWIFT_PACKAGE
 final class AppearanceResourceTests: XCTestCase {
+    @MainActor func testTagColorEditKeepsIdentityAndPersistsRGB() {
+        var tag = EventTag(id: 7, name: "旅行", hex: 0x41834E)
+        tag.setColor(Color(UIColor(red: 115 / 255, green: 91 / 255, blue: 145 / 255, alpha: 1)))
+        XCTAssertEqual(tag.id, 7)
+        XCTAssertEqual(tag.name, "旅行")
+        XCTAssertEqual(tag.hex, 0x735B91)
+        XCTAssertEqual(EventTag.decode(EventTag.encode([tag])), [tag])
+    }
+
     @MainActor func testWebFontsAndLicensesAreAvailableOffline() {
         XCTAssertEqual(HourTypography.webFonts.count, 10)
         for font in HourTypography.webFonts {

@@ -38,7 +38,7 @@ struct EventDetailView: View {
                                            ? "\(rule.interval)\(rule.unit.rawValue)ごと" : rule.kind.rawValue)
                         }
                         if let tag = EventTag.decode(tagsJSON).first(where: { $0.id == event.tag }), !tag.label.isEmpty {
-                            Label(tag.label, systemImage: "tag").foregroundStyle(tag.color)
+                            HourTagLabel(tag: tag)
                                 .accessibilityIdentifier("eventDetailTag")
                         }
                     }.listRowBackground(theme.white)

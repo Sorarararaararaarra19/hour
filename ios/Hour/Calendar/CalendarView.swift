@@ -130,8 +130,8 @@ struct CalendarView: View {
             }
         }
         .background(theme.white)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line) }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line) }
     }
 
     private func monthWeek(_ days: [Date]) -> some View {
@@ -280,7 +280,7 @@ struct CalendarView: View {
                              event.end.formatted(date: calendar.isDate(event.start, inSameDayAs: event.end) ? .omitted : .abbreviated, time: .shortened))
                             .font(typography.font(.caption)).foregroundStyle(theme.muted)
                         if let tag = event.tag, let item = EventTag.decode(tagsJSON).first(where: { $0.id == tag }), !item.label.isEmpty {
-                            Text(item.label).font(typography.font(.caption)).foregroundStyle(item.color)
+                            HourTagLabel(tag: item).font(typography.font(.caption))
                         }
                         if let place = event.place, !place.isEmpty { Label(place, systemImage: "mappin").font(typography.font(.caption)) }
                         if let note = event.note, !note.isEmpty { Text(note).font(typography.font(.subheadline)).foregroundStyle(theme.muted) }
@@ -294,8 +294,8 @@ struct CalendarView: View {
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.white, in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line.opacity(0.8)) }
+        .background(theme.white, in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line.opacity(0.8)) }
     }
 
     private func moveMonth(_ offset: Int) {
@@ -381,8 +381,8 @@ struct CalendarView: View {
                     }
                 }
             }
-        }.background(theme.white, in: RoundedRectangle(cornerRadius: 16))
-            .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line) }
+        }.background(theme.white, in: RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line) }
     }
     private func timelineHeading(_ day: Date) -> some View {
         Button(day.formatted(.dateTime.month().day().weekday(.abbreviated))) { selectedDay = day }

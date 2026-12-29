@@ -47,6 +47,7 @@ final class EventStore: ObservableObject {
                 #endif
                 library = try storage.seed(sample, photo: jpeg)
             }
+            try migrateLegacyWishTags()
         } catch {
             loadError = "保存データを読み込めませんでした。データ保護のため保存を停止しています。\n\(error.localizedDescription)"
         }
@@ -93,8 +94,24 @@ final class EventStore: ObservableObject {
         guard loadError == nil, let storage else { throw HourError.unreadableStorage }
         let before = library
         library = try storage.restoring(backup, into: before)
+        try migrateLegacyWishTags()
         return (library.events.count - before.events.count, library.memories.count - before.memories.count,
                 library.wishes.count - before.wishes.count)
+    }
+
+    private func migrateLegacyWishTags() throws {
+        guard let storage else { return }
+        let defaults = HourPreferences.defaults
+        let migration = EventTag.migratingWishCategories(in: library,
+            tags: EventTag.decode(defaults.string(forKey: "hour.tags") ?? ""),
+            nextID: max(12, defaults.integer(forKey: "hour.nextTagID")))
+        guard migration.library != library else { return }
+        // Persist the tag definitions first; retrying after an archive error
+        // reuses those IDs rather than creating duplicate tags.
+        defaults.set(EventTag.encode(migration.tags), forKey: "hour.tags")
+        defaults.set(migration.nextID, forKey: "hour.nextTagID")
+        try storage.save(migration.library)
+        library = migration.library
     }
 
     func deleteEvent(_ id: UUID) throws {

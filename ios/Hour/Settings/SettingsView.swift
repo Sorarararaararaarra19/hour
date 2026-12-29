@@ -88,7 +88,7 @@ struct SettingsView: View {
                     }
                     NavigationLink { TagSettingsView() } label: {
                         LabeledContent("タグ", value: "\(tagCount)件")
-                    }
+                    }.accessibilityIdentifier("tagSettings")
                     NavigationLink("通知") {
                         Form {
                             Toggle("通知を受け取る", isOn: $notificationsEnabled)
@@ -235,14 +235,23 @@ struct TagSettingsView: View {
     @State private var newName = ""
     var body: some View {
         Form {
+            Section {
+                Text("WishとCalendarで同じタグを使います。色はタグ名の右から変更できます。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             ForEach($tags) { $tag in
-                TextField("タグ名", text: $tag.name)
+                HStack(spacing: 12) {
+                    TextField("タグ名", text: $tag.name)
+                    ColorPicker("タグの色", selection: Binding(get: { tag.color }, set: { tag.setColor($0) }), supportsOpacity: false)
+                        .labelsHidden().accessibilityLabel("\(tag.name.isEmpty ? "タグ" : tag.name)の色")
+                        .accessibilityIdentifier("tagColor-\(tag.id)")
+                }
             }.onDelete { tags.remove(atOffsets: $0) }
                 .onMove { tags.move(fromOffsets: $0, toOffset: $1) }
             Section("タグを追加") {
                 TextField("新しいタグ名", text: $newName).accessibilityIdentifier("newTagName")
                 Button("タグを追加") {
-                    let name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(24))
+                    let name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
                     let id = max(nextID, (tags.map(\.id).max() ?? -1) + 1)
                     tags.append(EventTag(id: id, name: name, hex: EventTag.defaults[id % EventTag.defaults.count].hex))
                     nextID = id + 1
@@ -256,7 +265,7 @@ struct TagSettingsView: View {
                 nextID = max(nextID, (tags.map(\.id).max() ?? -1) + 1)
             }
             .onChange(of: tags) { _, value in tagsJSON = EventTag.encode(value.map { tag in
-                var result = tag; result.name = String(tag.name.prefix(24)); result.emoji = String(tag.emoji.prefix(1)); return result
+                var result = tag; result.name = String(tag.name.prefix(40)); result.emoji = String(tag.emoji.prefix(1)); return result
             }) }
     }
 }

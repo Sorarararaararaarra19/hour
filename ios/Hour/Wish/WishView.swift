@@ -8,11 +8,10 @@ struct WishListView: View {
     @Environment(\.hourTypography) private var typography
     @State private var showingEditor = false
     @State private var plannedWish: WishEntry?
-    @State private var category = "すべて"
+    @State private var selectedTag: Int?
+    @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
 
-    private var categories: [String] {
-        ["すべて"] + Set(store.wishes.map(\.category).filter { !$0.isEmpty && $0 != "すべて" }).sorted()
-    }
+    private var tags: [EventTag] { EventTag.decode(tagsJSON).filter { !$0.name.isEmpty } }
 
     var body: some View {
         NavigationStack {
@@ -22,32 +21,28 @@ struct WishListView: View {
                     LazyVStack(alignment: .leading, spacing: 16) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
-                                ForEach(categories, id: \.self) { value in
-                                    Button { category = value } label: {
-                                        Text(value).font(typography.font(.subheadline).weight(.medium))
-                                            .padding(.horizontal, 18).frame(minHeight: 44)
-                                            .foregroundStyle(category == value ? theme.buttonText : theme.ink)
-                                            .background(category == value ? theme.green : theme.white, in: Capsule())
-                                            .overlay { Capsule().stroke(category == value ? .clear : theme.line) }
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityAddTraits(category == value ? [.isSelected] : [])
+                                filterButton(nil)
+                                ForEach(tags) { item in
+                                    filterButton(item)
                                 }
                             }
                         }
                         if let error = store.loadError { Text(error).foregroundStyle(theme.rust) }
                         if store.wishes.isEmpty {
-                            ContentUnavailableView {
-                                Label("まだWishがありません", systemImage: "star")
-                            } description: {
-                                Text("行きたい場所やリンクを保存しましょう。")
-                            } actions: {
-                                Button("最初のWishを追加") { showingEditor = true }.buttonStyle(HourPrimaryButton())
-                                    .disabled(store.loadError != nil)
-                            }
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("行きたい場所を残す").font(typography.font(.headline))
+                                Text("お店や行きたい場所、そのリンクを保存できます。")
+                                    .font(typography.font(.subheadline)).foregroundStyle(theme.muted)
+                                Button("最初のWishを追加") { showingEditor = true }
+                                    .frame(minHeight: 44).disabled(store.loadError != nil)
+                            }.padding(.vertical, 24).frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        ForEach(store.wishes.filter { category == "すべて" || $0.category == category }) { wish in
+                        ForEach(store.wishes.filter { selectedTag == nil || $0.tag == selectedTag }) { wish in
                             wishCard(wish)
+                        }
+                        if !store.wishes.isEmpty, let selectedTag, !store.wishes.contains(where: { $0.tag == selectedTag }) {
+                            Text("このタグのWishはありません。")
+                                .font(typography.font(.subheadline)).foregroundStyle(theme.muted).padding(.vertical, 24)
                         }
                     }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 20)
                         .frame(maxWidth: 700).frame(maxWidth: .infinity)
@@ -59,67 +54,74 @@ struct WishListView: View {
             .sheet(item: $plannedWish) { wish in
                 EventEditorView(selectedDay: Date(), draft: wish.eventDraft) { _ in }
             }
-            .onChange(of: categories) { _, values in if !values.contains(category) { category = "すべて" } }
+            .onChange(of: tags) { _, values in
+                if let selectedTag, !values.contains(where: { $0.id == selectedTag }) { self.selectedTag = nil }
+            }
         }
     }
 
+    private func filterButton(_ tag: EventTag?) -> some View {
+        let selected = selectedTag == tag?.id
+        return Button { selectedTag = tag?.id } label: {
+            Group {
+                if let tag { HourTagLabel(tag: tag) }
+                else { Text("すべて") }
+            }
+            .font(typography.font(.subheadline).weight(selected ? .semibold : .regular))
+            .padding(.horizontal, 8).frame(minHeight: 44)
+            .overlay(alignment: .bottom) { Rectangle().fill(selected ? theme.ink : .clear).frame(height: 2) }
+        }
+        .buttonStyle(.plain).accessibilityLabel(tag?.label ?? "すべて")
+        .accessibilityIdentifier(tag.map { "wishFilter-\($0.id)" } ?? "wishFilter-all")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
     private func wishCard(_ wish: WishEntry) -> some View {
-        let hasPhoto = wish.photoFilename != nil
-        return VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             NavigationLink { WishDetailView(id: wish.id) } label: {
-                ZStack(alignment: .bottomLeading) {
-                    if hasPhoto {
-                        Color.clear.frame(height: 230)
+                VStack(alignment: .leading, spacing: 12) {
+                    if wish.photoFilename != nil {
+                        Color.clear.frame(height: 210)
                             .overlay { LocalPhoto(url: store.photoURL(for: wish), contentMode: .fill) }
-                            .clipped()
-                        LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
-                    } else {
-                        theme.wash
+                            .clipped().clipShape(RoundedRectangle(cornerRadius: 6))
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        if !wish.category.isEmpty {
-                            Text(wish.category).font(typography.font(.caption).weight(.medium))
-                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                .foregroundStyle(theme.ink).background(theme.white, in: Capsule())
-                        }
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(wish.title).font(typography.font(.headline))
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.right").font(.caption)
-                        }
-                        if !hasPhoto, !wish.note.isEmpty {
-                            Text(wish.note).font(typography.font(.subheadline)).lineLimit(2)
-                        }
+                    if let tag = tags.first(where: { $0.id == wish.tag }) {
+                        HourTagLabel(tag: tag).font(typography.font(.caption))
                     }
-                    .foregroundStyle(hasPhoto ? Color.white : theme.ink)
-                    .padding(16)
-                }
-                .frame(minHeight: hasPhoto ? 230 : 100)
-                .contentShape(Rectangle())
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(wish.title).font(typography.font(.headline))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.muted)
+                    }
+                    if !wish.place.isEmpty {
+                        Label(wish.place, systemImage: "mappin").font(typography.font(.subheadline))
+                            .foregroundStyle(theme.muted).lineLimit(2)
+                    }
+                    if !wish.note.isEmpty {
+                        Text(wish.note).font(typography.font(.subheadline)).lineLimit(2)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore).accessibilityLabel(wish.title)
             HStack {
                 if let host = HourLink.url(wish.link)?.host {
-                    Label(host, systemImage: "link").font(typography.font(.caption))
+                    Text(host).font(typography.font(.caption))
                         .lineLimit(1).foregroundStyle(theme.muted)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
                 Button { plannedWish = wish } label: {
                     Label("予定を立てる", systemImage: "calendar")
-                        .font(typography.font(.subheadline).weight(.semibold))
-                        .frame(minHeight: 44)
-                }
-                .disabled(store.loadError != nil)
-                .accessibilityIdentifier("planWish-" + wish.id.uuidString)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 4)
+                        .font(typography.font(.subheadline)).frame(minHeight: 44)
+                }.disabled(store.loadError != nil)
+                    .accessibilityIdentifier("planWish-" + wish.id.uuidString)
+            }.padding(.top, 4)
         }
-        .background(theme.white, in: RoundedRectangle(cornerRadius: 16))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line.opacity(0.6)) }
+        .padding(.vertical, 8).padding(.bottom, 8)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 0.5) }
     }
+
 }
 
 struct WishDetailView: View {
@@ -130,6 +132,7 @@ struct WishDetailView: View {
     @State private var planning = false
     @State private var showingMaps = false
     @State private var selectedEvent: HourEvent?
+    @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     let id: UUID
 
     private var wish: WishEntry? { store.wishes.first { $0.id == id } }
@@ -143,7 +146,9 @@ struct WishDetailView: View {
                             LocalPhoto(url: store.photoURL(for: wish)).frame(maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 12))
                         }
                         Text(wish.title).font(.title2.bold())
-                        if !wish.category.isEmpty { Label(wish.category, systemImage: "tag").foregroundStyle(theme.muted) }
+                        if let tag = EventTag.decode(tagsJSON).first(where: { $0.id == wish.tag }), !tag.label.isEmpty {
+                            HourTagLabel(tag: tag).accessibilityIdentifier("wishDetailTag")
+                        }
                         if !wish.note.isEmpty { Text(wish.note).textSelection(.enabled) }
                         if let url = HourLink.url(wish.link) { Link("元のリンクを開く", destination: url) }
                         if !wish.place.isEmpty {
@@ -214,16 +219,15 @@ struct WishEditorView: View {
             Form {
                 Section {
                     TextField("タイトル", text: $draft.title).accessibilityIdentifier("wishTitle")
-                    TextField("カテゴリー", text: $draft.category).accessibilityIdentifier("wishCategory")
+                    HourTagPicker(selection: Binding(get: { draft.tag ?? -1 }, set: {
+                        draft.tag = $0 < 0 ? nil : $0
+                        draft.category = ""
+                    }), identifier: "wishTag")
                     TextField("リンク（任意）", text: $draft.link)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityIdentifier("wishLink")
-                    Button { search = true } label: {
-                        LabeledContent("場所", value: draft.place.isEmpty ? "場所を選ぶ" : draft.place)
-                    }.accessibilityIdentifier("wishPlace")
-                    if !draft.place.isEmpty {
-                        Button("場所を外す") { draft.place = ""; draft.mapPlace = nil }
-                    }
+                    HourPlaceField(name: $draft.place, location: $draft.mapPlace, fieldIdentifier: "wishPlace",
+                                   searchIdentifier: "searchWishPlace") { search = true }
                 }.listRowBackground(theme.white)
                 Section("メモ") {
                     MemoryNoteInput(text: $draft.note, focused: $noteFocused, textColor: UIColor(theme.ink), fontDesign: typography.id)

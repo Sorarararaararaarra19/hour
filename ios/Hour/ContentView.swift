@@ -35,8 +35,10 @@ struct ContentView: View {
                                 .lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity, minHeight: 54)
-                        .foregroundStyle(tab == item ? theme.buttonText : theme.ink)
-                        .background(tab == item ? theme.green : .clear, in: RoundedRectangle(cornerRadius: 18))
+                        .foregroundStyle(tab == item ? theme.ink : theme.muted)
+                        .overlay(alignment: .top) {
+                            Rectangle().fill(tab == item ? theme.green : .clear).frame(width: 28, height: 2)
+                        }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

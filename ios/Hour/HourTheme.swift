@@ -144,25 +144,74 @@ extension EnvironmentValues {
     }
 }
 
-struct EventTag: Codable, Identifiable, Equatable {
-    var id: Int
-    var name: String
-    var emoji: String = ""
-    var hex: UInt32
-    var label: String { [emoji, name].filter { !$0.isEmpty }.joined(separator: " ") }
+extension EventTag {
     var color: Color { Color(UIColor(hex: hex)) }
-    static let defaults: [EventTag] = {
-        let colors: [UInt32] = [0x41834e,0xc45078,0x347db0,0xc66a24,0x8057ad,0xb28b18,0x238a83,0x936147,0xad66a1,0x596fc1,0xd35449,0x687078]
-        let names = ["家族","","お出かけ","","","","","","","仕事","","その他"]
-        return colors.indices.map { EventTag(id: $0, name: names[$0], hex: colors[$0]) }
-    }()
-    static func decode(_ value: String) -> [EventTag] {
-        guard let data = value.data(using: .utf8), let tags = try? JSONDecoder().decode([EventTag].self, from: data),
-              Set(tags.map(\.id)).count == tags.count, tags.allSatisfy({ $0.id >= 0 }) else { return defaults }
-        return tags
+    mutating func setColor(_ color: Color) {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return }
+        hex = UInt32((red * 255).rounded()) << 16 | UInt32((green * 255).rounded()) << 8 | UInt32((blue * 255).rounded())
     }
-    static func encode(_ tags: [EventTag]) -> String {
-        (try? JSONEncoder().encode(tags)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+}
+
+struct HourTagLabel: View {
+    @Environment(\.hourPalette) private var theme
+    let tag: EventTag
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(tag.color).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text(tag.label).foregroundStyle(theme.ink)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct HourTagPicker: View {
+    @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
+    @Binding var selection: Int
+    var identifier: String
+    var body: some View {
+        Picker("タグ", selection: $selection) {
+            Text("なし").tag(-1)
+            ForEach(EventTag.decode(tagsJSON).filter { !$0.name.isEmpty || $0.id == selection }) { tag in
+                HourTagLabel(tag: tag).tag(tag.id)
+            }
+            if selection >= 0, !EventTag.decode(tagsJSON).contains(where: { $0.id == selection }) {
+                Text("削除されたタグ").tag(selection)
+            }
+        }.accessibilityIdentifier(identifier)
+    }
+}
+
+struct HourPlaceField: View {
+    @Environment(\.hourPalette) private var theme
+    @Binding var name: String
+    @Binding var location: EventMapPlace?
+    let fieldIdentifier: String
+    let searchIdentifier: String
+    let onSearch: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                TextField("場所", text: Binding(get: { name }, set: { value in
+                    if name != value { location = nil }
+                    name = value
+                })).accessibilityIdentifier(fieldIdentifier)
+                Button(action: onSearch) {
+                    Image(systemName: "magnifyingglass").frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.borderless).accessibilityLabel("施設・住所を検索")
+                .accessibilityIdentifier(searchIdentifier)
+                if !name.isEmpty {
+                    Button { name = ""; location = nil } label: {
+                        Image(systemName: "xmark").font(.caption).frame(minWidth: 44, minHeight: 44)
+                    }.buttonStyle(.borderless).accessibilityLabel("場所を外す")
+                }
+            }
+            if let address = location?.address, !address.isEmpty, address != name {
+                Text(address).font(.caption).foregroundStyle(theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }.accessibilityIdentifier("placeFieldRow")
     }
 }
 
@@ -171,8 +220,9 @@ struct HourPrimaryButton: ButtonStyle {
     @Environment(\.hourTypography) private var typography
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(typography.font(.body).weight(.semibold))
+            .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(theme.buttonText)
-            .background(theme.green.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 14))
+            .background(theme.green.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 8))
     }
 }

@@ -4,6 +4,7 @@ import Vision
 
 final class HourUITests: XCTestCase {
     func testWishPersistsAndCreatesLinkedEvent() {
+        executionTimeAllowance = 240
         let app = launch()
         app.buttons["tab-Wish"].tap()
         app.buttons["addWish"].tap()
@@ -11,14 +12,41 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         title.tap()
         title.typeText("架空のWish確認")
+        XCTAssertFalse(app.textFields["wishCategory"].exists)
+        app.buttons["wishTag"].tap()
+        app.buttons["家族"].tap()
+        let place = app.textFields["wishPlace"]
+        XCTAssertTrue(place.exists)
+        let search = app.buttons["searchWishPlace"]
+        XCTAssertLessThan(abs(place.frame.midY - search.frame.midY), 24, "Place and search must share a row")
+        place.tap()
+        place.typeText("架空のカフェ")
+        search.tap()
+        let query = app.textFields["eventPlaceSearchQuery"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10))
+        XCTAssertEqual(query.value as? String, "架空のカフェ")
+        app.buttons["閉じる"].tap()
         app.buttons["saveWish"].tap()
         let row = app.buttons["架空のWish確認"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
+        let wishImage = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        wishImage.name = "shared-tags-Wish"
+        wishImage.lifetime = .keepAlways
+        add(wishImage)
         row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["wishDetailTag"].firstMatch.waitForExistence(timeout: 10))
         app.buttons["planWish"].tap()
         let eventTitle = app.textFields["eventTitle"]
         XCTAssertTrue(eventTitle.waitForExistence(timeout: 10))
         XCTAssertEqual(eventTitle.value as? String, "架空のWish確認")
+        XCTAssertTrue(app.buttons["eventTag"].label.contains("家族"))
+        let eventPlace = app.textFields["eventPlace"]
+        let eventSearch = app.buttons["searchEventPlace"]
+        XCTAssertLessThan(abs(eventPlace.frame.midY - eventSearch.frame.midY), 24)
+        let editorImage = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        editorImage.name = "shared-tags-EventEditor"
+        editorImage.lifetime = .keepAlways
+        add(editorImage)
         XCTAssertTrue(app.switches["shareEvent"].exists)
         app.buttons["saveEvent"].tap()
         app.terminate()
@@ -27,8 +55,28 @@ final class HourUITests: XCTestCase {
         app.buttons["tab-Wish"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["wishDetailTag"].firstMatch.exists)
         let linkedEvent = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のWish確認")).firstMatch
         XCTAssertTrue(linkedEvent.waitForExistence(timeout: 10))
+    }
+
+    func testSharedTagSettingsProvideColorControls() {
+        let app = launch()
+        app.buttons["openSettings"].tap()
+        let tags = app.buttons["tagSettings"]
+        for _ in 0..<5 {
+            if tags.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(tags.isHittable)
+        tags.tap()
+        let color = app.descendants(matching: .any)["tagColor-0"].firstMatch
+        XCTAssertTrue(color.waitForExistence(timeout: 10))
+        XCTAssertTrue(color.isHittable)
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = "shared-tags-Settings"
+        image.lifetime = .keepAlways
+        add(image)
     }
 
     func testRefinedHeadersAndNavigation() {

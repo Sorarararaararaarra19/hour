@@ -85,16 +85,16 @@ struct MemoryListView: View {
                 if entry.photoFilename != nil { photo(entry).frame(width: 72, height: 72).clipped() }
                 caption(entry, compact: true)
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.white, in: RoundedRectangle(cornerRadius: 16))
-                .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line) }
+                .background(theme.white, in: RoundedRectangle(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line) }
         } else if layout == "diary" || typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 12) {
                 if entry.photoFilename != nil { photo(entry) }
                 caption(entry, compact: false).padding(.horizontal, 16).padding(.bottom, 16)
             }
-            .background(theme.white, in: RoundedRectangle(cornerRadius: 16))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line.opacity(0.7)) }
+            .background(theme.white, in: RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line.opacity(0.7)) }
         } else {
             HStack(alignment: .top, spacing: 16) {
                 if !photoRight, entry.photoFilename != nil { photo(entry).frame(maxWidth: .infinity) }
