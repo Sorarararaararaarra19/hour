@@ -74,7 +74,7 @@ struct WishListView: View {
                 Rectangle().fill(selected ? theme.ink : .clear).frame(height: 2).allowsHitTesting(false)
             }
         }
-        .buttonStyle(.plain).accessibilityLabel(tag?.label ?? "すべて")
+        .buttonStyle(.plain).accessibilityLabel(tag.map { $0.label + "で絞り込む" } ?? "すべてのWish")
         .accessibilityIdentifier(tag.map { "wishFilter-\($0.id)" } ?? "wishFilter-all")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
