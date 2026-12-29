@@ -25,7 +25,7 @@ struct CalendarView: View {
     private var calendar: Calendar { MonthCalendar.gregorian() }
     private var monthBandHeight: CGFloat { min(scaledMonthBandHeight, 24) }
     private var monthMarkerHeight: CGFloat { min(scaledMonthMarkerHeight, 14) }
-    private let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    private let weekdays = ["日", "月", "火", "水", "木", "金", "土"]
 
     private struct NewEventDraft: Identifiable {
         let day: Date
@@ -35,13 +35,15 @@ struct CalendarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            GroupHeader()
+            GroupHeader(addTitle: "予定を追加", addIdentifier: "addEvent", isAddEnabled: store.loadError == nil) {
+                newEventDraft = NewEventDraft(day: selectedDay)
+            }
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 16) {
                     HStack {
                         Picker("表示期間", selection: $mode) {
-                            ForEach(["日", "月", "週"], id: \.self) { Text($0) }
-                        }.pickerStyle(.segmented).frame(maxWidth: 240).accessibilityIdentifier("calendarMode")
+                            ForEach(["日", "週", "月"], id: \.self) { Text($0) }
+                        }.pickerStyle(.segmented).frame(maxWidth: .infinity).accessibilityIdentifier("calendarMode")
                         Spacer()
                         Button("今日") { selectedDay = Date(); displayedMonth = selectedDay; today = selectedDay }
                             .frame(minWidth: 44, minHeight: 44)
@@ -54,22 +56,13 @@ struct CalendarView: View {
                             .accessibilityIdentifier("storageError")
                     }
                 }
-                .padding(.horizontal, 12).padding(.vertical, 16)
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 20)
                 .frame(maxWidth: 700)
                 .frame(maxWidth: .infinity)
             }
         }
         .background(theme.paper)
         .foregroundStyle(theme.ink)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button { newEventDraft = NewEventDraft(day: selectedDay) } label: { Label("予定を追加", systemImage: "plus") }
-                .buttonStyle(HourPrimaryButton())
-                .disabled(store.loadError != nil)
-                .opacity(store.loadError == nil ? 1 : 0.5)
-                .accessibilityIdentifier("addEvent")
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(theme.paper)
-        }
         .sheet(item: $newEventDraft) { draft in
             EventEditorView(selectedDay: draft.day, suggestedStart: draft.suggestedStart) { event in
                 selectedDay = event.start
@@ -115,7 +108,7 @@ struct CalendarView: View {
                     .accessibilityLabel("前の月")
                 Spacer()
                 Button { showingMonthPicker = true } label: {
-                    Text(verbatim: "\(calendar.component(.year, from: displayedMonth))/\(calendar.component(.month, from: displayedMonth)) ▾")
+                    Text(verbatim: "\(calendar.component(.year, from: displayedMonth))年\(calendar.component(.month, from: displayedMonth))月")
                     .font(typography.font(.headline)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.5).layoutPriority(1)
                     .accessibilityAddTraits(.isHeader)
@@ -137,8 +130,8 @@ struct CalendarView: View {
             }
         }
         .background(theme.white)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).stroke(theme.line) }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line) }
     }
 
     private func monthWeek(_ days: [Date]) -> some View {
@@ -178,8 +171,11 @@ struct CalendarView: View {
                     .lineLimit(1).minimumScaleFactor(0.35)
                     .frame(maxWidth: .infinity)
                     .frame(height: dayNumberHeight)
-                    .foregroundStyle(isToday ? theme.buttonText : dayColor(day))
-                    .background(isToday ? theme.green : .clear, in: Circle())
+                    .foregroundStyle(isSelected ? theme.buttonText : dayColor(day))
+                    .background(isSelected ? theme.green : .clear, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(alignment: .bottom) {
+                        if isToday && !isSelected { Capsule().fill(theme.green).frame(width: 12, height: 2) }
+                    }
                     .padding(.horizontal, 2)
                 HStack(spacing: 3) {
                     ForEach(0..<min(dots.count, dotLimit), id: \.self) { index in
@@ -205,10 +201,10 @@ struct CalendarView: View {
             .frame(maxWidth: .infinity)
             .frame(height: cellHeight, alignment: .top)
             .opacity(inMonth ? 1 : 0.45)
-            .background(isSelected ? theme.wash : inMonth ? theme.white : theme.paper)
+            .background(inMonth ? theme.white : theme.paper)
             .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 0.5) }
             .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 0.5) }
-            .overlay { if isSelected { Rectangle().stroke(theme.green, lineWidth: 1) } }
+
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -277,7 +273,7 @@ struct CalendarView: View {
             ForEach(entries) { event in
                 Button { viewingEvent = event } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Circle().fill(eventColor(event)).frame(width: 9, height: 9)
+                    RoundedRectangle(cornerRadius: 2).fill(eventColor(event)).frame(width: 3, height: 42)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(event.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         Text(event.allDay == true ? "終日" : event.start.formatted(date: .omitted, time: .shortened) + "–" +
@@ -297,6 +293,9 @@ struct CalendarView: View {
                     .accessibilityHint("タップして予定の詳細を表示")
             }
         }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.white, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line.opacity(0.8)) }
     }
 
     private func moveMonth(_ offset: Int) {
@@ -382,8 +381,8 @@ struct CalendarView: View {
                     }
                 }
             }
-        }.background(theme.white, in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).stroke(theme.line) }
+        }.background(theme.white, in: RoundedRectangle(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line) }
     }
     private func timelineHeading(_ day: Date) -> some View {
         Button(day.formatted(.dateTime.month().day().weekday(.abbreviated))) { selectedDay = day }

@@ -10,7 +10,7 @@ struct SettingsView: View {
     @AppStorage("hour.theme", store: HourPreferences.defaults) private var themeIndex = 0
     @AppStorage("hour.dark", store: HourPreferences.defaults) private var dark = false
     @AppStorage("hour.font", store: HourPreferences.defaults) private var font = "標準"
-    @AppStorage("hour.memoryLayout", store: HourPreferences.defaults) private var memoryLayout = "alternate"
+    @AppStorage("hour.memoryLayout", store: HourPreferences.defaults) private var memoryLayout = "diary"
     @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
     @AppStorage("hour.groupName", store: HourPreferences.defaults) private var groupName = "わたしたち"
     @AppStorage("hour.memberName", store: HourPreferences.defaults) private var memberName = "自分"
@@ -66,7 +66,8 @@ struct SettingsView: View {
                 }.listRowBackground(theme.white)
                 Section("memory") {
                     Picker("表示レイアウト", selection: $memoryLayout) {
-                        Text("左右交互（標準）").tag("alternate")
+                        Text("写真と日記（標準）").tag("diary")
+                        Text("左右交互").tag("alternate")
                         Text("コンパクト一覧").tag("compact")
                     }.accessibilityIdentifier("memoryLayout")
                     NavigationLink("バックアップと復元") { BackupSettingsView() }

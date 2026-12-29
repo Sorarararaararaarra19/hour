@@ -7,7 +7,7 @@ struct MemoryListView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.hourTypography) private var typography
     @EnvironmentObject private var store: EventStore
-    @AppStorage("hour.memoryLayout", store: HourPreferences.defaults) private var layout = "alternate"
+    @AppStorage("hour.memoryLayout", store: HourPreferences.defaults) private var layout = "diary"
     @AppStorage("hour.memberName", store: HourPreferences.defaults) private var memberName = "自分"
     @State private var showingEditor = false
     @State private var dateFilter: Date?
@@ -27,11 +27,15 @@ struct MemoryListView: View {
     var body: some View {
         NavigationStack(path: $navigationPath) {
             VStack(spacing: 0) {
-                GroupHeader()
+                GroupHeader(addTitle: "記録を追加", addIdentifier: "addMemory", isAddEnabled: store.loadError == nil) { showingEditor = true }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 24) {
-                        Text("memory").font(typography.font(.title2).bold()).accessibilityAddTraits(.isHeader)
-                        Button("日付を選ぶ") { pickerDate = dateFilter ?? Date(); showingDatePicker = true }
+                        Button { pickerDate = dateFilter ?? Date(); showingDatePicker = true } label: {
+                            HStack {
+                                Text((dateFilter ?? Date()).formatted(.dateTime.year().month()))
+                                Image(systemName: "chevron.down").font(.caption)
+                            }.frame(minHeight: 32)
+                        }
                             .buttonStyle(.bordered).accessibilityIdentifier("memoryDateFilter")
                         if let dateFilter {
                             Text(dateFilter.formatted(date: .abbreviated, time: .omitted) + " 以前")
@@ -63,12 +67,6 @@ struct MemoryListView: View {
                 if let id, store.memories.contains(where: { $0.id == id }) { navigationPath = [id] }
                 else { navigationPath = [] }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Button { showingEditor = true } label: { Label("記録を追加", systemImage: "plus") }
-                    .buttonStyle(HourPrimaryButton()).disabled(store.loadError != nil)
-                    .accessibilityIdentifier("addMemory")
-                    .padding(.horizontal, 16).padding(.vertical, 10).background(theme.paper)
-            }
             .sheet(isPresented: $showingEditor) { MemoryEditorView(initialDate: dateFilter ?? Date()) }
             .sheet(isPresented: $showingDatePicker) {
                 MemoryDatePicker(selection: $pickerDate, records: store.memories) { date in
@@ -87,13 +85,16 @@ struct MemoryListView: View {
                 if entry.photoFilename != nil { photo(entry).frame(width: 72, height: 72).clipped() }
                 caption(entry, compact: true)
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.white, in: RoundedRectangle(cornerRadius: 9))
-                .overlay { RoundedRectangle(cornerRadius: 9).stroke(theme.line) }
-        } else if typeSize.isAccessibilitySize {
+                .background(theme.white, in: RoundedRectangle(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line) }
+        } else if layout == "diary" || typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 12) {
                 if entry.photoFilename != nil { photo(entry) }
-                caption(entry, compact: false)
+                caption(entry, compact: false).padding(.horizontal, 16).padding(.bottom, 16)
             }
+            .background(theme.white, in: RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).stroke(theme.line.opacity(0.7)) }
         } else {
             HStack(alignment: .top, spacing: 16) {
                 if !photoRight, entry.photoFilename != nil { photo(entry).frame(maxWidth: .infinity) }
@@ -123,6 +124,8 @@ struct MemoryListView: View {
     private func caption(_ entry: MemoryEntry, compact: Bool) -> some View {
         NavigationLink(value: entry.id) {
             VStack(alignment: .leading, spacing: 8) {
+                Text(entry.date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits)))
+                    .font(typography.font(.caption)).foregroundStyle(theme.green)
                 Text(entry.note.isEmpty ? "写真の記録" : entry.note)
                     .font(typography.font(.body)).lineLimit(compact ? 2 : nil).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {

@@ -16,31 +16,32 @@ enum HourPreferences {
 struct HourPalette {
     var index = 0
     static let themes: [(String, UInt32, UInt32)] = [
-        ("フォレスト", 0x31483a, 0xa5cdb0), ("ローズ", 0xa03458, 0xf3a2bf),
+        ("hourネイビー", 0x4e6184, 0xb4c5e6), ("ローズ", 0xa03458, 0xf3a2bf),
         ("ブルー", 0x245c97, 0x9ac8ff), ("オレンジ", 0x9a4819, 0xffba8a),
         ("パープル", 0x684098, 0xd7b5ff), ("マスタード", 0x775910, 0xead080),
         ("ティール", 0x176c62, 0x92e0d2), ("ブラウン", 0x754c36, 0xdfb49d),
         ("ライラック", 0x774577, 0xecc0ed), ("インディゴ", 0x4854a0, 0xb3bfff),
-        ("レッド", 0xa53436, 0xffa9a6), ("スレート", 0x4f5d6c, 0xbfcddc)
+        ("レッド", 0xa53436, 0xffa9a6), ("スレート", 0x4f5d6c, 0xbfcddc),
+        ("フォレスト", 0x31483a, 0xa5cdb0)
     ]
     private func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { traits in UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light) })
     }
-    // Matches the default forest palette in the existing Web style.css.
-    var paper: Color { adaptive(0xf7f6f1, 0x171a19) }
-    var white: Color { adaptive(0xfffefa, 0x212624) }
-    var ink: Color { adaptive(0x222921, 0xedf2ee) }
-    var muted: Color { adaptive(0x596058, 0xaab7ae) }
-    var line: Color { adaptive(0xdedfd5, 0x3d4842) }
+    // Porcelain surfaces and navy ink from the approved iPhone mockup.
+    var paper: Color { adaptive(0xf5f6f8, 0x151c2a) }
+    var white: Color { adaptive(0xffffff, 0x202b3e) }
+    var ink: Color { adaptive(0x202d46, 0xeaf0fa) }
+    var muted: Color { adaptive(0x5d6b81, 0xb5c1d5) }
+    var line: Color { adaptive(0xdce2ec, 0x3d4b63) }
     var green: Color {
         let theme = Self.themes.indices.contains(index) ? Self.themes[index] : Self.themes[0]
         return adaptive(theme.1, theme.2)
     }
-    var wash: Color { adaptive(0xe8eee4, 0x2b332e) }
+    var wash: Color { adaptive(0xe8edf6, 0x2c3a53) }
     var rust: Color { adaptive(0x9b4c38, 0xf0a28d) }
     var member: Color { green }
     var blue: Color { adaptive(0x54748b, 0x9ac8ff) }
-    var buttonText: Color { adaptive(0xfffefa, 0x14201a) }
+    var buttonText: Color { adaptive(0xffffff, 0x172238) }
 }
 
 extension UIColor {
@@ -172,6 +173,6 @@ struct HourPrimaryButton: ButtonStyle {
         configuration.label.font(typography.font(.body).weight(.semibold))
             .frame(maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(theme.buttonText)
-            .background(theme.green.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 7))
+            .background(theme.green.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 14))
     }
 }

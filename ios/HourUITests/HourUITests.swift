@@ -5,7 +5,7 @@ import Vision
 final class HourUITests: XCTestCase {
     func testWishPersistsAndCreatesLinkedEvent() {
         let app = launch()
-        app.tabBars.buttons["Wish"].tap()
+        app.buttons["tab-Wish"].tap()
         app.buttons["addWish"].tap()
         let title = app.textFields["wishTitle"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
@@ -24,11 +24,33 @@ final class HourUITests: XCTestCase {
         app.terminate()
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
         app.launch()
-        app.tabBars.buttons["Wish"].tap()
+        app.buttons["tab-Wish"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         let linkedEvent = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のWish確認")).firstMatch
         XCTAssertTrue(linkedEvent.waitForExistence(timeout: 10))
+    }
+
+    func testRefinedHeadersAndNavigation() {
+        let app = launch()
+        for tab in ["Wish", "Calendar", "memory"] {
+            let navigation = app.buttons["tab-" + tab]
+            XCTAssertTrue(navigation.waitForExistence(timeout: 10))
+            navigation.tap()
+            XCTAssertTrue(navigation.isSelected)
+            let header = app.otherElements["hourHeader"]
+            XCTAssertTrue(header.waitForExistence(timeout: 10))
+            XCTAssertTrue(header.staticTexts["hourLogo"].exists)
+            for name in ["Wish", "Calendar", "memory"] {
+                XCTAssertFalse(header.staticTexts[name].exists)
+            }
+            let addIdentifier = tab == "Wish" ? "addWish" : tab == "Calendar" ? "addEvent" : "addMemory"
+            XCTAssertTrue(app.buttons[addIdentifier].isHittable)
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "approved-design-" + tab
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
     }
 
     override func setUpWithError() throws { continueAfterFailure = false }
@@ -53,7 +75,7 @@ final class HourUITests: XCTestCase {
 
     private func revealEvent(_ event: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(event.waitForExistence(timeout: 10))
-        let footer = app.buttons["addEvent"]
+        let footer = app.buttons["tab-Calendar"]
         let scrollView = app.scrollViews.firstMatch
         for _ in 0..<5 {
             if event.exists, event.isHittable, event.frame.maxY < footer.frame.minY - 8 {
@@ -101,7 +123,7 @@ final class HourUITests: XCTestCase {
         app.terminate()
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
         app.launch()
-        app.tabBars.buttons["memory"].tap()
+        app.buttons["tab-memory"].tap()
         openMemory(note, in: app)
     }
 
@@ -244,7 +266,7 @@ final class HourUITests: XCTestCase {
     func testPhotoPickerCancelPreservesTypedMemory() {
         executionTimeAllowance = 240
         let app = launch()
-        app.tabBars.buttons["memory"].tap(); app.buttons["addMemory"].tap()
+        app.buttons["tab-memory"].tap(); app.buttons["addMemory"].tap()
         let note = "写真選択キャンセルの確認"
         let input = app.textViews["memoryNoteInput"]
         XCTAssertTrue(input.waitForExistence(timeout: 10))
@@ -283,7 +305,7 @@ final class HourUITests: XCTestCase {
     func testPhotoAndMemoCreationReplacementAndRelaunch() {
         executionTimeAllowance = 300
         let app = launch()
-        app.tabBars.buttons["memory"].tap(); app.buttons["addMemory"].tap()
+        app.buttons["tab-memory"].tap(); app.buttons["addMemory"].tap()
         // Select the photo before opening the keyboard. A screen-wide
         // downward swipe can dismiss this sheet instead of the keyboard.
         let note = "架空の写真テスト"
@@ -317,7 +339,7 @@ final class HourUITests: XCTestCase {
 
     func testPhotoRemovalKeepsMemoAfterRelaunch() {
         let app = launch()
-        app.tabBars.buttons["memory"].tap()
+        app.buttons["tab-memory"].tap()
         let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 10)); record.tap()
         let note = app.staticTexts["memoryNote"].label
@@ -355,7 +377,7 @@ final class HourUITests: XCTestCase {
     func testTabsSampleDiaryAndPlannedSettings() {
         let app = launch()
         XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["memory"].tap()
+        app.buttons["tab-memory"].tap()
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 3))
         app.navigationBars["日記"].buttons.firstMatch.tap()
@@ -420,7 +442,7 @@ final class HourUITests: XCTestCase {
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        app.tabBars.buttons["memory"].tap()
+        app.buttons["tab-memory"].tap()
         let original = "架空のサンプル日記。\n今日は新しい予定を立てた日。"
         openMemory(original, in: app)
         XCTAssertTrue(memoryPhoto(in: app).waitForExistence(timeout: 10))
@@ -450,7 +472,7 @@ final class HourUITests: XCTestCase {
 
     func testMemoCreationAndEdit() {
         let app = launch()
-        app.tabBars.buttons["memory"].tap(); app.buttons["addMemory"].tap()
+        app.buttons["tab-memory"].tap(); app.buttons["addMemory"].tap()
         let note = app.textViews["memoryNoteInput"]
         note.tap(); note.typeText("架空のテストメモ")
         app.swipeUp(); app.buttons["saveMemory"].tap()
@@ -465,7 +487,7 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(savedNote.waitForExistence(timeout: 10))
         XCTAssertEqual(savedNote.label, expectedNote)
         app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
-        app.tabBars.buttons["memory"].tap()
+        app.buttons["tab-memory"].tap()
         let restored = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", expectedNote)).firstMatch
         XCTAssertTrue(restored.waitForExistence(timeout: 10))
         restored.tap()
@@ -486,7 +508,7 @@ final class HourUITests: XCTestCase {
             let calendar = Calendar(identifier: .gregorian)
             let parts = calendar.dateComponents([.year, .month], from: Date())
             let scroll = app.scrollViews.firstMatch
-            let footer = app.buttons["addEvent"]
+            let footer = app.buttons["tab-Calendar"]
             for number in [10, 20, 28] {
                 let day = app.buttons["day-\(parts.year!)-\(parts.month!)-\(number)"]
                 XCTAssertTrue(day.waitForExistence(timeout: 10))
@@ -551,7 +573,7 @@ final class HourUITests: XCTestCase {
 
     func testMemoryCalendarMarksAndUsesSelectedDateForNewRecord() {
         let app = launch()
-        app.tabBars.buttons["memory"].tap()
+        app.buttons["tab-memory"].tap()
         app.buttons["memoryDateFilter"].tap()
         let calendar = Calendar(identifier: .gregorian)
         let today = Date()
@@ -582,7 +604,7 @@ final class HourUITests: XCTestCase {
 
     func testMemoryThumbnailLongPressOpensFullScreenPhoto() {
         let app = launch()
-        app.tabBars.buttons["memory"].tap()
+        app.buttons["tab-memory"].tap()
         let thumbnail = app.descendants(matching: .any)["memoryListPhoto"].firstMatch
         XCTAssertTrue(thumbnail.waitForExistence(timeout: 10))
         thumbnail.press(forDuration: 0.8)
