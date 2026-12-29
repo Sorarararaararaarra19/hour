@@ -13,20 +13,18 @@ struct ContentView: View {
     }
 
     var body: some View {
-        // Keep each navigation stack alive without an invisible system tab
-        // bar negotiating a second safe area with the custom navigation.
-        ZStack {
+        TabView(selection: $tab) {
             WishListView()
-                .opacity(tab == .wish ? 1 : 0)
-                .allowsHitTesting(tab == .wish).accessibilityHidden(tab != .wish)
+                .tabItem { Label("Wish", systemImage: "star") }.tag(Tab.wish)
+                .toolbar(.hidden, for: .tabBar)
             CalendarView(widgetRequest: widgetRequest)
-                .opacity(tab == .calendar ? 1 : 0)
-                .allowsHitTesting(tab == .calendar).accessibilityHidden(tab != .calendar)
+                .tabItem { Label("Calendar", systemImage: "calendar") }.tag(Tab.calendar)
+                .toolbar(.hidden, for: .tabBar)
             MemoryListView(widgetRequest: widgetRequest)
-                .opacity(tab == .memory ? 1 : 0)
-                .allowsHitTesting(tab == .memory).accessibilityHidden(tab != .memory)
+                .tabItem { Label("memory", systemImage: "photo") }.tag(Tab.memory)
+                .toolbar(.hidden, for: .tabBar)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 12) {
                 ForEach(Tab.allCases, id: \.self) { item in
