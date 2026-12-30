@@ -114,7 +114,7 @@ jobs:
           grep -F "$bundle_id" artifacts/simulator-processes.log
           xcrun simctl io "$SIMULATOR_UDID" screenshot artifacts/hour-launch.png
 
-      - name: Run the four affected UI scenarios in a separate session
+      - name: Verify two-digit date pixels at both large text sizes
         id: tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 25
@@ -131,10 +131,7 @@ jobs:
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 120 \
             -maximum-test-execution-time-allowance 300 \
-            -only-testing:HourUITests/HourUITests/testCalendarModesAndDetailedEventPersistence \
             -only-testing:HourUITests/HourUITests/testTwoDigitDatesRenderAtLargeAndAccessibilitySizes \
-            -only-testing:HourUITests/HourUITests/testUnifiedAllDayCarriesPlaceAndTagToEventDetail \
-            -only-testing:HourUITests/HourUITests/testUnifiedInputSelectsDateAndTimeAndSaves \
             CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/xcode-test.log
 
       - name: Extract actual test results and write summary

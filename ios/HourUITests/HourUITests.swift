@@ -674,7 +674,9 @@ final class HourUITests: XCTestCase {
                 let day = app.buttons["day-\(parts.year!)-\(parts.month!)-\(number)"]
                 revealEvent(day, in: app)
                 XCTAssertTrue(day.isHittable, "\(category), day \(number), frame \(day.frame)")
-                day.tap()
+                // The center of a populated cell is an independently tappable
+                // event band. Select the date-number area above those bands.
+                day.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
                 XCTAssertTrue(day.isSelected)
                 let screenshot = day.screenshot()
                 let attachment = XCTAttachment(screenshot: screenshot)
