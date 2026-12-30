@@ -262,9 +262,9 @@ final class HourUITests: XCTestCase {
 
     private func tapSwitch(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 10))
-        // A Form switch's accessible frame includes its label. Target the
-        // trailing thumb, not the middle of the entire row.
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        // The unified editor uses a compact native switch, rather than the
+        // old Form row. Let accessibility choose its actual hit point.
+        element.tap()
     }
 
     private func entryScroll(in app: XCUIApplication) -> XCUIElement {
@@ -336,9 +336,12 @@ final class HourUITests: XCTestCase {
             guard let range = value.range(of: "[0-9]+", options: .regularExpression) else {
                 XCTFail("The picker wheel did not expose a numeric value: \(value)"); return
             }
+            if Int(value[range]) == number { return }
             let digits = value[range].count
             let text = digits == 2 ? String(format: "%02d", number) : String(number)
-            wheel.adjust(toPickerWheelValue: value.replacingCharacters(in: range, with: text))
+            // Native wheel values accept the number, not the localized 時/分
+            // suffix included in the accessibility display value.
+            wheel.adjust(toPickerWheelValue: text)
         }
         let displayedHour = period == nil ? hour : (hour % 12 == 0 ? 12 : hour % 12)
         setNumber(displayedHour, on: clock[0]); setNumber(minute, on: clock[1])
@@ -667,20 +670,9 @@ final class HourUITests: XCTestCase {
             XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
             let calendar = Calendar(identifier: .gregorian)
             let parts = calendar.dateComponents([.year, .month], from: Date())
-            let scroll = app.scrollViews.firstMatch
-            let footer = app.buttons["tab-Calendar"]
             for number in [10, 20, 28] {
                 let day = app.buttons["day-\(parts.year!)-\(parts.month!)-\(number)"]
-                XCTAssertTrue(day.waitForExistence(timeout: 10))
-                for _ in 0..<12 {
-                    let frame = day.frame
-                    if day.isHittable && frame.minY > scroll.frame.minY && frame.maxY < footer.frame.minY { break }
-                    let above = frame.minY <= scroll.frame.minY
-                    let upper = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.35))
-                    let lower = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6))
-                    if above { upper.press(forDuration: 0.05, thenDragTo: lower) }
-                    else { lower.press(forDuration: 0.05, thenDragTo: upper) }
-                }
+                revealEvent(day, in: app)
                 XCTAssertTrue(day.isHittable, "\(category), day \(number), frame \(day.frame)")
                 day.tap()
                 XCTAssertTrue(day.isSelected)
