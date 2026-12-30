@@ -65,33 +65,16 @@ struct ContentView: View {
 
 struct GroupHeader: View {
     @Environment(\.hourPalette) private var theme
-    var addTitle = "追加"
-    var addIdentifier = ""
-    var isAddEnabled = true
-    var onAdd: (() -> Void)? = nil
     @State private var showingSettings = false
-
     var body: some View {
-        HStack(spacing: 4) {
-            Text("hour").font(.system(.title2, design: .rounded).weight(.bold)).tracking(4)
-                .accessibilityIdentifier("hourLogo")
-            Spacer(minLength: 12)
-            if let onAdd {
-                Button(action: onAdd) {
-                    Image(systemName: "plus").font(.system(size: 22, weight: .regular))
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .disabled(!isAddEnabled)
-                .accessibilityLabel(addTitle).accessibilityIdentifier(addIdentifier)
-            }
+        HStack {
+            Spacer(minLength: 0)
             Button { showingSettings = true } label: {
-                Image(systemName: "gearshape").font(.system(size: 21, weight: .regular))
+                Image(systemName: "gearshape").font(.system(size: 22, weight: .regular))
                     .frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("設定").accessibilityIdentifier("openSettings")
         }
         .foregroundStyle(theme.ink)
-        .padding(.leading, 20).padding(.trailing, 12).padding(.vertical, 4)
-        .background(theme.paper)
         .accessibilityElement(children: .contain).accessibilityIdentifier("hourHeader")
         .sheet(isPresented: $showingSettings) { SettingsView(presented: true) }
     }

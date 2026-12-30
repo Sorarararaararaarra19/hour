@@ -25,13 +25,12 @@ struct MemoryDetailView: View {
                     }
                     Text(entry.note).lineSpacing(7).frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("memoryNote")
-                    Text(memberName.isEmpty ? "自分" : memberName).font(typography.font(.caption)).foregroundStyle(theme.muted)
                 }
                 .padding(20).frame(maxWidth: 700).frame(maxWidth: .infinity)
             } else { Text("記録が見つかりません。").padding() }
         }
         .background(theme.paper).foregroundStyle(theme.ink)
-        .navigationTitle("日記").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("記録の詳細").navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

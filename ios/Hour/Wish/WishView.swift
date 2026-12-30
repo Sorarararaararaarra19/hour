@@ -16,7 +16,7 @@ struct WishListView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                GroupHeader(addTitle: "Wishを追加", addIdentifier: "addWish", isAddEnabled: store.loadError == nil) { showingEditor = true }
+                GroupHeader().padding(.horizontal, 16)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -30,7 +30,7 @@ struct WishListView: View {
                         if let error = store.loadError { Text(error).foregroundStyle(theme.rust) }
                         if store.wishes.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("行きたい場所を残す").font(typography.font(.headline))
+                                Text("まだWishはありません。").font(typography.font(.headline))
                                 Text("お店や行きたい場所、そのリンクを保存できます。")
                                     .font(typography.font(.subheadline)).foregroundStyle(theme.muted)
                                 Button("最初のWishを追加") { showingEditor = true }
@@ -47,6 +47,9 @@ struct WishListView: View {
                     }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 20)
                         .frame(maxWidth: 700).frame(maxWidth: .infinity)
                 }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HourAddButton(title: "Wishを追加", identifier: "addWish", enabled: store.loadError == nil) { showingEditor = true }
             }
             .background(theme.paper).foregroundStyle(theme.ink)
             .toolbar(.hidden, for: .navigationBar)
@@ -128,6 +131,7 @@ struct WishListView: View {
 }
 
 struct WishDetailView: View {
+    @Environment(\.hourTypography) private var typography
     @EnvironmentObject private var store: EventStore
     @Environment(\.hourPalette) private var theme
     @Environment(\.openURL) private var openURL
@@ -146,9 +150,9 @@ struct WishDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         if wish.photoFilename != nil {
-                            LocalPhoto(url: store.photoURL(for: wish)).frame(maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 12))
+                            LocalPhoto(url: store.photoURL(for: wish)).frame(maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 4))
                         }
-                        Text(wish.title).font(.title2.bold())
+                        Text(wish.title).font(typography.font(.title2).weight(.semibold))
                         if let tag = EventTag.decode(tagsJSON).first(where: { $0.id == wish.tag }), !tag.label.isEmpty {
                             HourTagLabel(tag: tag).accessibilityIdentifier("wishDetailTag")
                         }
@@ -159,7 +163,7 @@ struct WishDetailView: View {
                             if let address = wish.mapPlace?.address { Text(address).font(.caption).foregroundStyle(theme.muted) }
                             Button("地図で開く") { showingMaps = true }
                         }
-                        Button("この場所で予定を立てる") { planning = true }
+                        Button("予定を立てる") { planning = true }
                             .buttonStyle(HourPrimaryButton()).disabled(store.loadError != nil)
                             .accessibilityIdentifier("planWish")
                         Text("関連する予定").font(.headline)
@@ -186,6 +190,7 @@ struct WishDetailView: View {
         }
         .background(theme.paper).foregroundStyle(theme.ink)
         .navigationTitle("Wishの詳細").navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar { ToolbarItem(placement: .primaryAction) {
             Button("編集") { editing = true }.disabled(wish == nil || store.loadError != nil)
         } }
@@ -219,41 +224,49 @@ struct WishEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("タイトル", text: $draft.title).accessibilityIdentifier("wishTitle")
-                    HourTagPicker(selection: Binding(get: { draft.tag ?? -1 }, set: {
-                        draft.tag = $0 < 0 ? nil : $0
-                        draft.category = ""
-                    }), identifier: "wishTag")
-                    TextField("リンク（任意）", text: $draft.link)
+            HourPage {
+                TextField("タイトル", text: $draft.title).font(typography.font(.title2).weight(.semibold))
+                    .frame(minHeight: 52).accessibilityIdentifier("wishTitle")
+                HourRule()
+                HourTagPicker(selection: Binding(get: { draft.tag ?? -1 }, set: {
+                    draft.tag = $0 < 0 ? nil : $0; draft.category = ""
+                }), identifier: "wishTag")
+                HourRule()
+                HStack(spacing: 10) {
+                    Image(systemName: "link").frame(width: 22).foregroundStyle(theme.muted)
+                    TextField("リンクを貼り付け", text: $draft.link)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .accessibilityIdentifier("wishLink")
-                    HourPlaceField(name: $draft.place, location: $draft.mapPlace, fieldIdentifier: "wishPlace",
-                                   searchIdentifier: "searchWishPlace") { search = true }
-                }.listRowBackground(theme.white)
-                Section("メモ") {
-                    MemoryNoteInput(text: $draft.note, focused: $noteFocused, textColor: UIColor(theme.ink), fontDesign: typography.id)
-                        .frame(height: 140)
-                }.listRowBackground(theme.white)
-                Section("写真") {
-                    if let preview { Image(uiImage: preview).resizable().scaledToFit().frame(maxHeight: 220) }
-                    else if !removed, draft.photoFilename != nil { LocalPhoto(url: store.photoURL(for: draft)).frame(maxHeight: 220) }
-                    Button("写真を選ぶ") { noteFocused = false; pickingPhoto = true }.disabled(loading)
-                    if loading { ProgressView("写真を読み込んでいます…") }
-                    if replacement != nil || !removed && draft.photoFilename != nil {
-                        Button("写真を外す") { cancelPhoto(); replacement = nil; preview = nil; removed = true }
+                        .frame(minHeight: 44).accessibilityIdentifier("wishLink")
+                }
+                HourRule()
+                HourPlaceField(name: $draft.place, location: $draft.mapPlace, fieldIdentifier: "wishPlace",
+                               searchIdentifier: "searchWishPlace") { search = true }
+                HourRule()
+                Label("メモ", systemImage: "text.alignleft").foregroundStyle(theme.muted)
+                MemoryNoteInput(text: $draft.note, focused: $noteFocused, textColor: UIColor(theme.ink), fontDesign: typography.id)
+                    .frame(height: 110)
+                HourRule()
+                HStack(spacing: 16) {
+                    if let preview { Image(uiImage: preview).resizable().scaledToFit().frame(width: 90, height: 90) }
+                    else if !removed, draft.photoFilename != nil { LocalPhoto(url: store.photoURL(for: draft)).frame(width: 90, height: 90) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button { noteFocused = false; pickingPhoto = true } label: { Label("写真を選ぶ", systemImage: "photo") }
+                            .frame(minHeight: 44).disabled(loading)
+                        if loading { ProgressView("写真を読み込んでいます…") }
+                        if replacement != nil || !removed && draft.photoFilename != nil {
+                            Button("写真を外す", role: .destructive) { cancelPhoto(); replacement = nil; preview = nil; removed = true }.frame(minHeight: 44)
+                        }
                     }
-                }.listRowBackground(theme.white)
+                }
                 if let error { Text(error).foregroundStyle(theme.rust) }
-                if editing { Button("Wishを削除", role: .destructive) { confirmingDelete = true } }
+                if editing { HourRule(); Button("Wishを削除", role: .destructive) { confirmingDelete = true }.frame(minHeight: 44) }
             }
             .navigationTitle(editing ? "Wishを編集" : "Wishを追加").navigationBarTitleDisplayMode(.inline)
             .scrollContentBackground(.hidden).background(theme.paper).foregroundStyle(theme.ink)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { cancelPhoto(); dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存", action: save).disabled(loading || (try? draft.validated()) == nil || store.loadError != nil)
+                    Button("保存", action: save).buttonStyle(HourSaveButtonStyle()).disabled(loading || (try? draft.validated()) == nil || store.loadError != nil)
                         .accessibilityIdentifier("saveWish")
                 }
             }
@@ -274,7 +287,7 @@ struct WishEditorView: View {
                 }
                 Button("キャンセル", role: .cancel) { }
             }
-        }
+        }.hourAppearance()
     }
 
     private func save() {

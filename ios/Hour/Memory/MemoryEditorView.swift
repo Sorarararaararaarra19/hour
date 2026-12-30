@@ -37,60 +37,47 @@ struct MemoryEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("出来事の日付") {
-                    DatePicker("日付", selection: $date, displayedComponents: .date)
-                        .accessibilityIdentifier("memoryEntryDate")
+            HourPage {
+                DatePicker("日付", selection: $date, displayedComponents: .date)
+                    .datePickerStyle(.compact).frame(minHeight: 44).accessibilityIdentifier("memoryEntryDate")
+                HourRule()
+                if let image = replacementPreview {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 220).accessibilityLabel("選択した写真")
+                } else if !removed, let original, original.photoFilename != nil {
+                    LocalPhoto(url: store.photoURL(for: original)).frame(maxHeight: 220)
                 }
-                    .listRowBackground(theme.white)
-                Section("写真") {
-                    if let image = replacementPreview {
-                        Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260).accessibilityLabel("選択した写真")
-                    } else if !removed, let original, original.photoFilename != nil {
-                        LocalPhoto(url: store.photoURL(for: original)).frame(maxHeight: 260)
-                    }
-                    Button {
-                        noteFocused = false
-                        showingPhotoPicker = true
-                    } label: {
+                HStack(spacing: 16) {
+                    Button { noteFocused = false; showingPhotoPicker = true } label: {
                         Label(hasPhoto ? "写真を選び直す" : "写真を選ぶ", systemImage: "photo")
-                    }.disabled(loading).accessibilityIdentifier("chooseMemoryPhoto")
-                    if loading { ProgressView("写真を読み込んでいます…") }
+                    }.frame(minHeight: 44).disabled(loading).accessibilityIdentifier("chooseMemoryPhoto")
+                    Spacer(minLength: 0)
                     if hasPhoto {
-                        Button("写真を外す") {
+                        Button("写真を外す", role: .destructive) {
                             cancelPhotoLoad(); replacement = nil; replacementPreview = nil; removed = true; errorMessage = nil
-                        }
+                        }.frame(minHeight: 44)
                     }
-                    Text("写真はこのアプリ内にコピーして保存します。")
-                        .font(typography.font(.caption)).foregroundStyle(theme.muted)
-                }.listRowBackground(theme.white)
-                Section("メモ") {
-                    MemoryNoteInput(text: $note, focused: $noteFocused,
-                                    textColor: UIColor(theme.ink), fontDesign: typography.id)
-                        .frame(height: min(noteHeight, 260))
-                    Text("\(note.count) / 5000文字").font(typography.font(.caption))
-                        .foregroundStyle(note.count > 5000 ? theme.rust : theme.muted)
-                }.listRowBackground(theme.white)
-                if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(theme.rust) }.listRowBackground(theme.white)
                 }
-                Section {
-                    Button("保存", action: save).buttonStyle(HourPrimaryButton())
-                        .disabled(!canSave).opacity(canSave ? 1 : 0.5)
-                        .accessibilityIdentifier("saveMemory").listRowInsets(EdgeInsets())
-                }.listRowBackground(Color.clear)
+                if loading { ProgressView("写真を読み込んでいます…") }
+                HourRule()
+                MemoryNoteInput(text: $note, focused: $noteFocused, textColor: UIColor(theme.ink), fontDesign: typography.id)
+                    .frame(height: min(noteHeight, 260))
+                if note.count > 4500 { Text("\(note.count) / 5000文字").font(typography.font(.caption)).foregroundStyle(note.count > 5000 ? theme.rust : theme.muted) }
+                if let errorMessage { Text(errorMessage).foregroundStyle(theme.rust) }
+                Text("写真だけでも、メモだけでも。").font(typography.font(.caption)).foregroundStyle(theme.muted)
                 if original != nil {
-                    Section {
-                        Button("記録を削除", role: .destructive) { confirmingDelete = true }
-                            .disabled(loading || store.loadError != nil)
-                    }
+                    HourRule()
+                    Button("記録を削除", role: .destructive) { confirmingDelete = true }
+                        .frame(minHeight: 44).disabled(loading || store.loadError != nil)
                 }
             }
-            .scrollContentBackground(.hidden).background(theme.paper).foregroundStyle(theme.ink)
             .navigationTitle(original == nil ? "記録を追加" : "記録を編集").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button("キャンセル") { cancelPhotoLoad(); dismiss() }
-            } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { cancelPhotoLoad(); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存", action: save).buttonStyle(HourSaveButtonStyle())
+                        .disabled(!canSave || store.loadError != nil).accessibilityIdentifier("saveMemory")
+                }
+            }
             .sheet(isPresented: $showingPhotoPicker) {
                 MemoryPhotoPicker { provider in receivePhoto(provider) }
                     .ignoresSafeArea()
@@ -105,7 +92,7 @@ struct MemoryEditorView: View {
                 }
                 Button("キャンセル", role: .cancel) { }
             }
-        }
+        }.hourAppearance()
     }
 
     @MainActor
@@ -189,7 +176,9 @@ struct MemoryNoteInput: UIViewRepresentable {
         context.coordinator.parent = self
         Self.synchronizeText(text, in: view)
         if view.markedTextRange == nil {
-            let font = HourTypography(id: fontDesign).noteFont(compatibleWith: view.traitCollection)
+            let traits = UITraitCollection(traitsFrom: [view.traitCollection,
+                UITraitCollection(preferredContentSizeCategory: context.environment.dynamicTypeSize.hourContentSize)])
+            let font = HourTypography(id: fontDesign).noteFont(compatibleWith: traits)
             if view.font != font { view.font = font }
             if view.textColor?.resolvedColor(with: view.traitCollection) != textColor.resolvedColor(with: view.traitCollection) {
                 view.textColor = textColor

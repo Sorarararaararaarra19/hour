@@ -8,6 +8,36 @@ import SwiftUI
 #endif
 
 final class HourCoreTests: XCTestCase {
+    func testSixteenColorPaletteAndContrast() {
+        XCTAssertEqual(HourColorPalette.swatches.count, 16)
+        XCTAssertEqual(Set(HourColorPalette.swatches.map(\.hex)).count, 16)
+        XCTAssertTrue(HourColorPalette.swatches.allSatisfy { $0.hex <= 0xffffff })
+        XCTAssertFalse(HourColorPalette.usesDarkText(on: 0x000000))
+        XCTAssertTrue(HourColorPalette.usesDarkText(on: 0xffffff))
+        XCTAssertEqual(HourColorPalette.name(for: 0x4e6184), "ネイビー")
+        XCTAssertEqual(HourColorPalette.name(for: 0x123456), "以前の色")
+    }
+
+    func testMonthRespectsSuppliedFirstWeekdayAndYearBoundary() {
+        let december = MonthCalendar.days(in: date(2026, 12, 1), calendar: calendar)
+        XCTAssertEqual(december.first, date(2026, 11, 30))
+        XCTAssertEqual(december.last, date(2027, 1, 3))
+        var sunday = calendar
+        sunday.firstWeekday = 1
+        XCTAssertEqual(MonthCalendar.days(in: date(2026, 2, 1), calendar: sunday).count, 28)
+    }
+
+    func testWidgetOldSnapshotAndCustomAccentRoundTrip() throws {
+        let source = WidgetSnapshot(themeIndex: 2, dark: true, events: [], milestones: [], memory: nil)
+        var data = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any])
+        data.removeValue(forKey: "accentHex")
+        let legacy = try JSONDecoder().decode(WidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: data))
+        XCTAssertNil(legacy.accentHex)
+        XCTAssertEqual(legacy.themeIndex, 2)
+        var updated = legacy; updated.accentHex = 0x4f8c63
+        XCTAssertEqual(try JSONDecoder().decode(WidgetSnapshot.self, from: JSONEncoder().encode(updated)), updated)
+    }
+
     func testLegacyWishCategoriesReuseSharedTagsAndMigrateOnlyOnce() throws {
         let family = EventTag(id: 5, name: "家族", hex: 0x123456)
         let source = HourLibrary(wishes: [WishEntry(title: "A", category: "家族"),
@@ -263,17 +293,17 @@ final class HourCoreTests: XCTestCase {
         XCTAssertEqual(event.place, "公園")
     }
 
-    func testMonthSundayStartAndLeapDay() {
+    func testMonthMondayStartAndLeapDay() {
         let days = MonthCalendar.days(in: date(2028, 2, 15), calendar: calendar)
         XCTAssertEqual(days.count, 35)
-        XCTAssertEqual(days.first, date(2028, 1, 30))
-        XCTAssertEqual(days.last, date(2028, 3, 4))
+        XCTAssertEqual(days.first, date(2028, 1, 31))
+        XCTAssertEqual(days.last, date(2028, 3, 5))
         XCTAssertTrue(days.contains(date(2028, 2, 29)))
     }
 
     func testSixWeekMonthAndFourWeekMonth() {
         XCTAssertEqual(MonthCalendar.days(in: date(2026, 8, 1), calendar: calendar).count, 42)
-        XCTAssertEqual(MonthCalendar.days(in: date(2026, 2, 1), calendar: calendar).count, 28)
+        XCTAssertEqual(MonthCalendar.days(in: date(2027, 2, 1), calendar: calendar).count, 28)
     }
 
     func testDSTUsesCalendarDays() throws {
@@ -362,6 +392,17 @@ final class HourCoreTests: XCTestCase {
 
 #if !SWIFT_PACKAGE
 final class AppearanceResourceTests: XCTestCase {
+    @MainActor func testThreeFontChoicesKeepPointSizeAndResolveLegacyPreferences() {
+        XCTAssertEqual(HourTypography.systemNames, ["標準", "丸ゴシック", "明朝"])
+        let traits = UITraitCollection(preferredContentSizeCategory: .large)
+        let size = HourTypography(id: "標準").noteFont(compatibleWith: traits).pointSize
+        for id in ["標準", "丸ゴシック", "明朝", "NotoSerifJP", "KosugiMaru"] {
+            XCTAssertEqual(HourTypography(id: id).noteFont(compatibleWith: traits).pointSize, size, accuracy: 0.01)
+        }
+        XCTAssertEqual(HourTypography(id: "NotoSerifJP").resolvedID, "明朝")
+        XCTAssertEqual(HourTypography(id: "KosugiMaru").resolvedID, "丸ゴシック")
+    }
+
     @MainActor func testTagColorEditKeepsIdentityAndPersistsRGB() {
         var tag = EventTag(id: 7, name: "旅行", hex: 0x41834E)
         tag.setColor(Color(UIColor(red: 115 / 255, green: 91 / 255, blue: 145 / 255, alpha: 1)))

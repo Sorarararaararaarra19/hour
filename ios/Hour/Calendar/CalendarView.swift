@@ -2,16 +2,13 @@ import SwiftUI
 
 struct CalendarView: View {
     var widgetRequest: WidgetRequest? = nil
-
     @Environment(\.hourPalette) private var theme
     @Environment(\.hourTypography) private var typography
     @EnvironmentObject private var store: EventStore
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .body) private var dayNumberHeight: CGFloat = 28
     @ScaledMetric(relativeTo: .body) private var hourHeight: CGFloat = 60
-    @ScaledMetric(relativeTo: .caption) private var bandHeight: CGFloat = 24
     @ScaledMetric(relativeTo: .caption2) private var scaledMonthBandHeight: CGFloat = 18
-    @ScaledMetric(relativeTo: .caption2) private var scaledMonthMarkerHeight: CGFloat = 10
     @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestonesJSON = ""
@@ -24,196 +21,191 @@ struct CalendarView: View {
     @State private var today = Date()
     private var calendar: Calendar { MonthCalendar.gregorian() }
     private var monthBandHeight: CGFloat { min(scaledMonthBandHeight, 24) }
-    private var monthMarkerHeight: CGFloat { min(scaledMonthMarkerHeight, 14) }
-    private let weekdays = ["日", "月", "火", "水", "木", "金", "土"]
-
+    private let weekdays = ["月", "火", "水", "木", "金", "土", "日"]
     private struct NewEventDraft: Identifiable {
         let day: Date
         var suggestedStart: Date? = nil
         var id: Date { suggestedStart ?? day }
     }
-
     var body: some View {
         VStack(spacing: 0) {
-            GroupHeader(addTitle: "予定を追加", addIdentifier: "addEvent", isAddEnabled: store.loadError == nil) {
-                newEventDraft = NewEventDraft(day: selectedDay)
-            }
+            heading.padding(.horizontal, 20).padding(.top, 6)
+            periodControls.padding(.horizontal, 12)
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Picker("表示期間", selection: $mode) {
-                            ForEach(["日", "週", "月"], id: \.self) { Text($0) }
-                        }.pickerStyle(.segmented).frame(maxWidth: .infinity).accessibilityIdentifier("calendarMode")
-                        Spacer()
-                        Button("今日") { selectedDay = Date(); displayedMonth = selectedDay; today = selectedDay }
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    if mode == "月" { monthPanel }
-                    else { timePanel }
-                    agenda
+                VStack(alignment: .leading, spacing: 20) {
+                    if mode == "月" { monthPanel; agenda }
+                    else if mode == "週" { weekPanel }
+                    else { dayPanel }
                     if let error = store.loadError {
-                        Text(error).font(typography.font(.subheadline)).foregroundStyle(theme.rust)
-                            .accessibilityIdentifier("storageError")
+                        Text(error).font(typography.font(.subheadline)).foregroundStyle(theme.rust).accessibilityIdentifier("storageError")
                     }
-                }
-                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 20)
-                .frame(maxWidth: 700)
-                .frame(maxWidth: .infinity)
+                }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
+                    .frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
         }
-        .background(theme.paper)
-        .foregroundStyle(theme.ink)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HourAddButton(title: "予定を追加", identifier: "addEvent", enabled: store.loadError == nil) {
+                newEventDraft = NewEventDraft(day: selectedDay)
+            }
+        }
+        .background(theme.paper).foregroundStyle(theme.ink)
+        .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { value in
+            guard abs(value.translation.width) > 80, abs(value.translation.width) > abs(value.translation.height) * 2 else { return }
+            movePeriod(value.translation.width < 0 ? 1 : -1)
+        })
         .sheet(item: $newEventDraft) { draft in
             EventEditorView(selectedDay: draft.day, suggestedStart: draft.suggestedStart) { event in
-                selectedDay = event.start
-                displayedMonth = event.start
+                selectedDay = event.start; displayedMonth = event.start
             }
         }
         .sheet(item: $viewingEvent) { event in
             EventDetailView(occurrence: event) { saved in
-                if !saved.occurs(on: selectedDay, calendar: calendar) {
-                    selectedDay = saved.start
-                    displayedMonth = saved.start
-                }
+                if !saved.occurs(on: selectedDay, calendar: calendar) { selectedDay = saved.start; displayedMonth = saved.start }
             }
+        }
+        .sheet(isPresented: $showingMonthPicker) {
+            MonthJumpView(selected: selectedDay) { date in selectedDay = date; displayedMonth = date }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { today = Date() } }
         .onChange(of: mode) { _, _ in displayedMonth = selectedDay }
         .onChange(of: widgetRequest, initial: true) { _, request in
             guard let request else { return }
             switch request.route {
-            case .calendar(let date):
-                selectedDay = date ?? Date()
-                displayedMonth = selectedDay
-                viewingEvent = nil
+            case .calendar(let date): selectedDay = date ?? Date(); displayedMonth = selectedDay; viewingEvent = nil
             case .event(let id, let start):
-                selectedDay = start
-                displayedMonth = start
+                selectedDay = start; displayedMonth = start
                 viewingEvent = store.events.first { $0.id == id }?.occurrence(starting: start, calendar: calendar)
-            case .memory:
-                return
+            case .memory: return
             }
-            showingMonthPicker = false
-            newEventDraft = nil
-        }
-        .sheet(isPresented: $showingMonthPicker) {
-            MonthJumpView(selected: selectedDay) { date in selectedDay = date; displayedMonth = date }
+            showingMonthPicker = false; newEventDraft = nil
         }
     }
-
+    private var heading: some View {
+        HStack(alignment: .top) {
+            Button { showingMonthPicker = true } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: "\(calendar.component(.year, from: selectedDay))年")
+                        .font(typography.font(.subheadline)).foregroundStyle(theme.muted)
+                    Text(periodTitle).font(typography.font(.title).weight(.semibold)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("年月を選ぶ").accessibilityIdentifier("calendarPeriodTitle")
+            GroupHeader().frame(width: 44)
+        }
+    }
+    private var periodTitle: String {
+        if mode == "月" { return "\(calendar.component(.month, from: displayedMonth))月" }
+        if mode == "日" { return selectedDay.formatted(.dateTime.month().day().weekday(.abbreviated)) }
+        let days = weekDays
+        return days[0].formatted(.dateTime.month(.defaultDigits).day()) + "–" + days[6].formatted(.dateTime.month(.defaultDigits).day())
+    }
+    private var periodControls: some View {
+        HStack(spacing: 8) {
+            Button { movePeriod(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                .accessibilityLabel(mode == "月" ? "前の月" : "前の期間")
+            HStack(spacing: 8) {
+                ForEach(["月", "週", "日"], id: \.self) { item in
+                    Button { mode = item } label: {
+                        Text(item).font(typography.font(.subheadline).weight(mode == item ? .semibold : .regular))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(mode == item ? theme.ink : theme.muted)
+                            .background(theme.paper).contentShape(Rectangle())
+                            .overlay(alignment: .bottom) {
+                                Rectangle().fill(mode == item ? theme.green : .clear).frame(height: 2).allowsHitTesting(false)
+                            }
+                    }.buttonStyle(.plain).accessibilityIdentifier("calendarMode-" + item)
+                        .accessibilityAddTraits(mode == item ? [.isSelected] : [])
+                }
+            }.accessibilityIdentifier("calendarMode")
+            Button { movePeriod(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                .accessibilityLabel(mode == "月" ? "次の月" : "次の期間")
+            Button("今日") { selectedDay = Date(); displayedMonth = selectedDay; today = selectedDay }
+                .font(typography.font(.subheadline)).frame(minWidth: 44, minHeight: 44)
+        }
+    }
     private var monthPanel: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button { moveMonth(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
-                    .accessibilityLabel("前の月")
-                Spacer()
-                Button { showingMonthPicker = true } label: {
-                    Text(verbatim: "\(calendar.component(.year, from: displayedMonth))年\(calendar.component(.month, from: displayedMonth))月")
-                    .font(typography.font(.headline)).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.5).layoutPriority(1)
-                    .accessibilityAddTraits(.isHeader)
-                }.buttonStyle(.plain).accessibilityLabel("年月を選ぶ")
-                Spacer()
-                Button { moveMonth(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-                    .accessibilityLabel("次の月")
-            }
             HStack(spacing: 0) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { index, day in
-                    Text(day).font(typography.font(.caption)).lineLimit(1).minimumScaleFactor(0.5)
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        .foregroundStyle(index == 0 ? theme.rust : index == 6 ? theme.blue : theme.muted)
+                    Text(day).font(typography.font(.caption)).frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .foregroundStyle(index == 6 ? theme.rust : index == 5 ? theme.blue : theme.muted)
                 }
-            }.background(theme.paper)
+            }
             let dates = MonthCalendar.days(in: displayedMonth, calendar: calendar)
             ForEach(Array(stride(from: 0, to: dates.count, by: 7)), id: \.self) { first in
                 monthWeek(Array(dates[first..<(first + 7)]))
             }
-        }
-        .background(theme.white)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line) }
+        }.accessibilityIdentifier("monthGrid")
     }
-
     private func monthWeek(_ days: [Date]) -> some View {
         let entries = days.map { store.events(on: $0, calendar: calendar) }
-        let allBands = MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar)
-        let bands = allBands.filter { $0.lane == 0 }
+        let bands = MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar).filter { $0.lane < 2 }
         return HStack(spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.element) { column, day in
-                let dots = entries[column].filter { !MonthCalendar.isMultiDay($0, calendar: calendar) }
-                let overflow = allBands.filter { $0.lane > 0 && ($0.firstColumn...$0.lastColumn).contains(column) }.count
-                dayCell(day, eventCount: entries[column].count, dots: dots, overflow: overflow, hasBand: !bands.isEmpty)
+                dayCell(day, entries: entries[column], bands: bands.filter { ($0.firstColumn...$0.lastColumn).contains(column) })
             }
         }
         .overlay(alignment: .top) {
             eventBands(bands, identifier: "monthEventBand", laneHeight: monthBandHeight, isMonth: true)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .padding(.top, dayNumberHeight)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge).padding(.top, dayNumberHeight)
         }
     }
-
-    private func dayCell(_ day: Date, eventCount: Int, dots: [HourEvent], overflow: Int, hasBand: Bool) -> some View {
-        let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
-        let isToday = calendar.isDate(day, inSameDayAs: today)
+    private func dayCell(_ day: Date, entries: [HourEvent], bands: [MonthCalendar.EventBand]) -> some View {
+        let selected = calendar.isDate(day, inSameDayAs: selectedDay)
         let inMonth = calendar.isDate(day, equalTo: displayedMonth, toGranularity: .month)
-        let hasMilestone = !milestones(on: day).isEmpty
-        let dotLimit = overflow > 0 ? (hasMilestone ? 1 : 2) : 3
-        let cellHeight = max(56, dayNumberHeight + monthMarkerHeight + monthBandHeight)
+        let available = (0..<2).filter { lane in !bands.contains { $0.lane == lane } }
+        let singles = entries.filter { !MonthCalendar.isMultiDay($0, calendar: calendar) }
+        let shown = Array(singles.prefix(available.count))
+        let items = milestones(on: day)
+        let overflow = max(0, entries.count - bands.count - shown.count)
+        // Both event lanes and the overflow line are reserved for EVERY cell.
+        // Row height does not depend on event count, bands, or anniversaries.
+        let height = dayNumberHeight + 2 * monthBandHeight + 14
         return Button {
             selectedDay = day
             if !inMonth { displayedMonth = day }
         } label: {
             VStack(spacing: 0) {
-                // Use the full column width: a fixed 28pt badge truncates
-                // two-digit dates when Dynamic Type increases the body font.
-                Text(verbatim: "\(calendar.component(.day, from: day))")
-                    .font(typography.font(.body)).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.35)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: dayNumberHeight)
-                    .foregroundStyle(isSelected ? theme.buttonText : dayColor(day))
-                    .background(isSelected ? theme.green : .clear, in: RoundedRectangle(cornerRadius: 9))
+                Text(verbatim: String(calendar.component(.day, from: day)))
+                    .font(typography.font(.subheadline).weight(selected ? .semibold : .regular)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.4).frame(maxWidth: .infinity).frame(height: dayNumberHeight)
+                    .foregroundStyle(selected ? theme.buttonText : dayColor(day))
+                    .background {
+                        if selected { Circle().fill(theme.green).frame(maxWidth: dayNumberHeight, maxHeight: dayNumberHeight).aspectRatio(1, contentMode: .fit) }
+                    }
                     .overlay(alignment: .bottom) {
-                        if isToday && !isSelected { Capsule().fill(theme.green).frame(width: 12, height: 2) }
+                        if calendar.isDate(day, inSameDayAs: today), !selected { Rectangle().fill(theme.green).frame(width: 12, height: 2) }
                     }
-                    .padding(.horizontal, 2)
-                HStack(spacing: 3) {
-                    ForEach(0..<min(dots.count, dotLimit), id: \.self) { index in
-                        Circle().fill(eventColor(dots[index])).frame(width: 6, height: 6)
-                    }
-                    if hasMilestone {
-                        Image(systemName: "heart").resizable().scaledToFit()
-                            .frame(width: monthMarkerHeight, height: monthMarkerHeight)
-                            .foregroundStyle(theme.green)
-                    }
-                    if overflow > 0 {
-                        Text(verbatim: overflow > 99 ? "+99+" : "+\(overflow)")
-                            .font(typography.font(.caption2).weight(.semibold))
-                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
-                            .foregroundStyle(theme.muted)
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    }
+                ForEach(0..<2) { lane in
+                    Group {
+                        if let index = available.firstIndex(of: lane), index < shown.count {
+                            Text(shown[index].title).font(typography.font(.caption2)).lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 2)
+                                .background(eventColor(shown[index]).opacity(0.2), in: RoundedRectangle(cornerRadius: 3))
+                        } else if let index = available.firstIndex(of: lane), index == shown.count, let item = items.first {
+                            Text(item.title).font(typography.font(.caption2)).lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 2)
+                                .background(theme.rust.opacity(0.14), in: RoundedRectangle(cornerRadius: 3))
+                        } else { Color.clear }
+                    }.frame(height: monthBandHeight - 2).padding(.vertical, 1).padding(.horizontal, 2)
                 }
-                .frame(height: monthMarkerHeight)
-                .padding(.horizontal, 2)
-                .padding(.top, hasBand ? monthBandHeight : 0)
+                HStack(spacing: 2) {
+                    if !items.isEmpty { Image(systemName: "heart").font(.system(size: 9)) }
+                    if overflow > 0 { Text("+\(overflow)件").font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.5) }
+                }.foregroundStyle(theme.muted).frame(height: 14)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: cellHeight, alignment: .top)
+            .frame(maxWidth: .infinity).frame(height: height, alignment: .top)
             .opacity(inMonth ? 1 : 0.45)
-            .background(inMonth ? theme.white : theme.paper)
+            .background(selected ? theme.wash.opacity(0.65) : theme.paper)
             .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 0.5) }
-            .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 0.5) }
-
+            .overlay(alignment: .trailing) { Rectangle().fill(theme.line.opacity(0.6)).frame(width: 0.5) }
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("day-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
-        .accessibilityLabel("\(day.formatted(.dateTime.year().month().day().weekday())), 予定\(eventCount)件")
-        .accessibilityValue(overflow > 0 ? "帯に収まらない連日予定\(overflow)件" : "")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier("day-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
+            .accessibilityLabel("\(day.formatted(.dateTime.year().month().day().weekday())), 予定\(entries.count)件")
+            .accessibilityValue(overflow > 0 ? "表示しきれない予定\(overflow)件" : "")
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
-
     @ViewBuilder
     private func eventBands(
         _ bands: [MonthCalendar.EventBand],
@@ -258,152 +250,147 @@ struct CalendarView: View {
         }
     }
 
+
     private var agenda: some View {
         let entries = store.events(on: selectedDay, calendar: calendar)
         return VStack(alignment: .leading, spacing: 12) {
-            Text(selectedDay.formatted(.dateTime.month(.defaultDigits).day().weekday(.abbreviated)))
-                .font(typography.font(.headline)).accessibilityAddTraits(.isHeader)
-            ForEach(milestones(on: selectedDay)) { item in
-                Text(item.caption(on: selectedDay, calendar: calendar)).foregroundStyle(theme.green)
-            }
-            if entries.isEmpty {
-                Text("予定はありません。").font(typography.font(.subheadline)).foregroundStyle(theme.muted)
-                    .padding(.vertical, 8)
-            }
-            ForEach(entries) { event in
-                Button { viewingEvent = event } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    RoundedRectangle(cornerRadius: 2).fill(eventColor(event)).frame(width: 3, height: 42)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(event.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                        Text(event.allDay == true ? "終日" : event.start.formatted(date: .omitted, time: .shortened) + "–" +
-                             event.end.formatted(date: calendar.isDate(event.start, inSameDayAs: event.end) ? .omitted : .abbreviated, time: .shortened))
-                            .font(typography.font(.caption)).foregroundStyle(theme.muted)
-                        if let tag = event.tag, let item = EventTag.decode(tagsJSON).first(where: { $0.id == tag }), !item.label.isEmpty {
-                            HourTagLabel(tag: item).font(typography.font(.caption))
-                        }
-                        if let place = event.place, !place.isEmpty { Label(place, systemImage: "mappin").font(typography.font(.caption)) }
-                        if let note = event.note, !note.isEmpty { Text(note).font(typography.font(.subheadline)).foregroundStyle(theme.muted) }
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(typography.font(.caption)).foregroundStyle(theme.muted)
-                }.padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                    .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
-                }.buttonStyle(.plain).disabled(store.loadError != nil)
-                    .accessibilityHint("タップして予定の詳細を表示")
-            }
+            HourRule()
+            HStack {
+                Text(selectedDay.formatted(.dateTime.month().day().weekday(.abbreviated)))
+                    .font(typography.font(.headline)).accessibilityAddTraits(.isHeader)
+                Spacer(); Text("\(entries.count)件").font(typography.font(.caption)).foregroundStyle(theme.muted)
+            }.padding(.top, 6)
+            ForEach(milestones(on: selectedDay)) { Text($0.caption(on: selectedDay, calendar: calendar)).foregroundStyle(theme.green) }
+            if entries.isEmpty { Text("予定はありません。").font(typography.font(.subheadline)).foregroundStyle(theme.muted).padding(.vertical, 12) }
+            ForEach(entries) { event in eventRow(event); HourRule() }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.white, in: RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line.opacity(0.8)) }
     }
-
-    private func moveMonth(_ offset: Int) {
-        let first = MonthCalendar.firstDay(of: displayedMonth, calendar: calendar)
-        guard let next = calendar.date(byAdding: .month, value: offset, to: first) else { return }
-        displayedMonth = next
-        selectedDay = next
+    private func eventRow(_ event: HourEvent, compact: Bool = false) -> some View {
+        Button { viewingEvent = event } label: {
+            HStack(alignment: .top, spacing: 12) {
+                RoundedRectangle(cornerRadius: 2).fill(eventColor(event)).frame(width: 3, height: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.allDay == true ? "終日" : event.start.formatted(date: .omitted, time: .shortened))
+                        .font(typography.font(.subheadline).weight(.medium)).monospacedDigit()
+                    if event.allDay != true { Text(event.end.formatted(date: .omitted, time: .shortened)).font(typography.font(.caption)).foregroundStyle(theme.muted) }
+                }.frame(width: 54, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(event.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    if !compact, let place = event.place, !place.isEmpty { Text(place).font(typography.font(.caption)).foregroundStyle(theme.muted) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(store.loadError != nil).accessibilityHint("予定の詳細を表示")
     }
-
-    private func eventColor(_ event: HourEvent) -> Color {
-        EventTag.decode(tagsJSON).first(where: { $0.id == event.tag })?.color ?? theme.member
+    private var weekDays: [Date] {
+        let first = calendar.startOfDay(for: selectedDay)
+        let offset = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
+        let start = calendar.date(byAdding: .day, value: -offset, to: first)!
+        return (0..<7).map { calendar.date(byAdding: .day, value: $0, to: start)! }
     }
-    private func milestones(on date: Date) -> [Milestone] {
-        Milestone.decode(milestonesJSON).filter { $0.occurs(on: date, calendar: calendar) }
+    private var weekPanel: some View {
+        VStack(spacing: 0) {
+            ForEach(weekDays, id: \.self) { day in
+                HStack(alignment: .top, spacing: 16) {
+                    Button { selectedDay = day; mode = "日" } label: {
+                        VStack(spacing: 3) {
+                            Text(verbatim: String(calendar.component(.day, from: day)))
+                                .font(typography.font(.title2).weight(.semibold)).monospacedDigit()
+                                .foregroundStyle(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.buttonText : dayColor(day))
+                                .frame(minWidth: 38, minHeight: 38)
+                                .background(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.green : .clear, in: Circle())
+                            Text(day.formatted(.dateTime.weekday(.abbreviated))).font(typography.font(.caption)).foregroundStyle(theme.muted)
+                        }.frame(width: 44).frame(minHeight: 56)
+                    }.buttonStyle(.plain).accessibilityLabel(day.formatted(.dateTime.month().day().weekday()) + "の日表示")
+                        .accessibilityIdentifier("weekDay-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
+                    VStack(alignment: .leading, spacing: 2) {
+                        let rows = store.events(on: day, calendar: calendar)
+                        ForEach(milestones(on: day)) { Text($0.caption(on: day, calendar: calendar)).font(typography.font(.caption)).foregroundStyle(theme.green) }
+                        if rows.isEmpty { Text("予定なし").font(typography.font(.subheadline)).foregroundStyle(theme.muted).padding(.vertical, 16) }
+                        ForEach(rows) { eventRow($0, compact: true) }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(.vertical, 12)
+                HourRule()
+            }
+        }.accessibilityIdentifier("weekAgenda")
     }
+    private var dayPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 0) {
+                ForEach(weekDays, id: \.self) { day in
+                    Button { selectedDay = day } label: {
+                        VStack(spacing: 6) {
+                            Text(day.formatted(.dateTime.weekday(.abbreviated))).font(typography.font(.caption)).foregroundStyle(theme.muted)
+                            Text(verbatim: String(calendar.component(.day, from: day))).font(typography.font(.subheadline)).monospacedDigit()
+                                .frame(minWidth: 30, minHeight: 32)
+                                .foregroundStyle(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.buttonText : dayColor(day))
+                                .background(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.green : .clear, in: Circle())
+                        }.frame(maxWidth: .infinity, minHeight: 60)
+                    }.buttonStyle(.plain)
+                }
+            }
+            ForEach(milestones(on: selectedDay)) { Text($0.caption(on: selectedDay, calendar: calendar)).font(typography.font(.subheadline)).foregroundStyle(theme.green) }
+            let entries = store.events(on: selectedDay, calendar: calendar)
+            let allDay = entries.filter { $0.allDay == true }
+            if !allDay.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Text("終日").font(typography.font(.caption)).foregroundStyle(theme.muted).frame(width: 40).frame(minHeight: 36)
+                    VStack(spacing: 4) {
+                        ForEach(allDay) { event in
+                            Button { viewingEvent = event } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(event.title).font(typography.font(.subheadline).weight(.semibold))
+                                    if MonthCalendar.isMultiDay(event, calendar: calendar) { Text(event.dateCaption()).font(typography.font(.caption)) }
+                                }.padding(10).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                                    .background(eventColor(event).opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                            }.buttonStyle(.plain).accessibilityIdentifier("dayAllDayEvent")
+                        }
+                    }
+                }.accessibilityIdentifier("dayAllDayLane")
+            }
+            HourRule()
+            GeometryReader { geometry in
+                let width = max(200, geometry.size.width - 48)
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        HStack(alignment: .top, spacing: 0) {
+                            VStack(spacing: 0) {
+                                ForEach(0..<24) { hour in
+                                    Text(String(format: "%02d:00", hour)).font(typography.font(.caption)).monospacedDigit()
+                                        .frame(width: 48, height: hourHeight, alignment: .top)
+                                        .id("timeline-hour-\(hour)")
+                                }
+                            }.foregroundStyle(theme.muted)
+                            timelineColumn(selectedDay, entries: entries, width: width)
+                        }
+                    }.accessibilityIdentifier("dayTimeline")
+                        .onAppear { proxy.scrollTo("timeline-hour-8", anchor: .top) }
+                }
+            }.frame(height: 430).id(calendar.startOfDay(for: selectedDay))
+        }
+    }
+    private func movePeriod(_ offset: Int) {
+        if mode == "月" {
+            let first = MonthCalendar.firstDay(of: displayedMonth, calendar: calendar)
+            guard let month = calendar.date(byAdding: .month, value: offset, to: first) else { return }
+            let number = min(calendar.component(.day, from: selectedDay), calendar.range(of: .day, in: .month, for: month)!.count)
+            selectedDay = calendar.date(byAdding: .day, value: number - 1, to: month)!
+            displayedMonth = month
+        } else {
+            selectedDay = calendar.date(byAdding: .day, value: offset * (mode == "週" ? 7 : 1), to: selectedDay)!
+            displayedMonth = selectedDay
+        }
+    }
+    private func eventColor(_ event: HourEvent) -> Color { EventTag.decode(tagsJSON).first { $0.id == event.tag }?.color ?? theme.green }
+    private func milestones(on date: Date) -> [Milestone] { Milestone.decode(milestonesJSON).filter { $0.occurs(on: date, calendar: calendar) } }
     private func dayColor(_ date: Date) -> Color {
-        let day = calendar.component(.weekday, from: date)
+        let weekday = calendar.component(.weekday, from: date)
         let holiday = MonthCalendar.isJapaneseHoliday(date, calendar: calendar)
-        if day == 1 || day == 7 || holiday {
+        if weekday == 1 || weekday == 7 || holiday {
             if holidayTheme { return theme.green }
-            return day == 7 && !holiday ? theme.blue : theme.rust
+            return weekday == 7 && !holiday ? theme.blue : theme.rust
         }
         return theme.ink
     }
-    private var timelineDays: [Date] {
-        let first = calendar.startOfDay(for: selectedDay)
-        let offset = (calendar.component(.weekday, from: first) + 5) % 7
-        let start = mode == "週" ? calendar.date(byAdding: .day, value: -offset, to: first)! : first
-        return (0..<(mode == "週" ? 7 : 1)).map { calendar.date(byAdding: .day, value: $0, to: start)! }
-    }
-    private var timePanel: some View {
-        let days = timelineDays
-        let entries = days.map { store.events(on: $0, calendar: calendar) }
-        let weekly = mode == "週"
-        let width: CGFloat = weekly ? 140 : 280
-        let bands = weekly ? MonthCalendar.eventBands(days: days, entries: entries, calendar: calendar) : []
-        let allDayEntries = entries.map { rows in
-            rows.filter { $0.allDay == true && (!weekly || !MonthCalendar.isMultiDay($0, calendar: calendar)) }
-        }
-        let dayMilestones = days.map { milestones(on: $0) }
-        let allDayRowCount = days.indices.map { allDayEntries[$0].count + dayMilestones[$0].count }.max() ?? 0
-        return VStack(spacing: 0) {
-            HStack {
-                Button { movePeriod(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.accessibilityLabel("前の期間")
-                Spacer()
-                Button(selectedDay.formatted(.dateTime.year().month().day())) { showingMonthPicker = true }
-                    .font(typography.font(.headline)).lineLimit(1).minimumScaleFactor(0.5)
-                Spacer()
-                Button { movePeriod(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.accessibilityLabel("次の期間")
-            }
-            ScrollView(.horizontal) {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 0) {
-                        Text("時刻").frame(width: 48).foregroundStyle(theme.muted)
-                        ForEach(days, id: \.self) { day in
-                            timelineHeading(day).frame(width: width)
-                        }
-                    }
-                    if !bands.isEmpty {
-                        eventBands(bands, identifier: "weekEventBand", laneHeight: bandHeight)
-                            .frame(width: width * 7)
-                            .padding(.leading, 48)
-                    }
-                    if allDayRowCount > 0 {
-                        HStack(spacing: 0) {
-                            ForEach(Array(days.enumerated()), id: \.element) { column, day in
-                                timelineAllDay(day, entries: allDayEntries[column], milestones: dayMilestones[column])
-                                    .frame(width: width, height: bandHeight * CGFloat(min(allDayRowCount, 3)))
-                            }
-                        }
-                        .padding(.leading, 48)
-                    }
-                    HStack(alignment: .top, spacing: 0) {
-                        VStack(spacing: 0) {
-                            ForEach(0..<24) { hour in
-                                Text("\(hour):00").font(typography.font(.caption))
-                                    .frame(width: 48, height: hourHeight, alignment: .top)
-                            }
-                        }.foregroundStyle(theme.muted)
-                        ForEach(Array(days.enumerated()), id: \.element) { column, day in
-                            timelineColumn(day, entries: entries[column], width: width)
-                        }
-                    }
-                }
-            }
-        }.background(theme.white, in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line) }
-    }
-    private func timelineHeading(_ day: Date) -> some View {
-        Button(day.formatted(.dateTime.month().day().weekday(.abbreviated))) { selectedDay = day }
-            .font(typography.font(.subheadline).bold()).foregroundStyle(dayColor(day))
-            .frame(maxWidth: .infinity, minHeight: 34)
-            .padding(.vertical, 3)
-            .background(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.wash : theme.paper)
-            .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 0.5) }
-    }
-
-    private func timelineAllDay(_ day: Date, entries: [HourEvent], milestones: [Milestone]) -> some View {
-        ScrollView {
-            ForEach(milestones) { Text($0.caption(on: day, calendar: calendar)).font(typography.font(.caption2)) }
-            ForEach(entries) { event in
-                Button(event.title) { viewingEvent = event }.font(typography.font(.caption)).foregroundStyle(eventColor(event))
-            }
-        }
-        .background(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.wash : theme.paper)
-        .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 0.5) }
-    }
-
     private func timelineColumn(_ day: Date, entries: [HourEvent], width: CGFloat) -> some View {
         let timed = timelinePlacements(entries.filter { $0.allDay != true })
         return ZStack(alignment: .topLeading) {
@@ -435,25 +422,23 @@ struct CalendarView: View {
                     let event = position.event
                     let start = MonthCalendar.timelineHour(event.start, in: interval, calendar: calendar)
                     let finish = MonthCalendar.timelineHour(event.end, in: interval, calendar: calendar)
+                    let blockHeight = max(28, CGFloat(finish - start) * hourHeight)
                     Button { viewingEvent = event } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(event.title).font(typography.font(.caption).bold())
-                            Text(event.start.formatted(date: .omitted, time: .shortened)).font(typography.font(.caption2))
-                        }.padding(4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            Text(event.title).font(typography.font(.subheadline).weight(.semibold)).lineLimit(blockHeight > 90 ? 2 : 1)
+                            if blockHeight > 70 { Text(event.start.formatted(date: .omitted, time: .shortened) + "–" + event.end.formatted(date: .omitted, time: .shortened)).font(typography.font(.caption)) }
+                            if blockHeight > 110, let place = event.place, !place.isEmpty { Text(place).font(typography.font(.caption)).foregroundStyle(theme.muted).lineLimit(1) }
+                        }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
                             .background(eventColor(event).opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
                             .overlay(alignment: .leading) { Rectangle().fill(eventColor(event)).frame(width: 3) }
                     }.buttonStyle(.plain)
-                        .frame(width: (width - 8) / CGFloat(position.count), height: max(28, CGFloat(finish - start) * hourHeight))
+                        .frame(width: (width - 8) / CGFloat(position.count), height: blockHeight)
                         .offset(x: CGFloat(position.lane) * ((width - 8) / CGFloat(position.count)) + 4, y: CGFloat(start) * hourHeight)
                 }
             }
         }
         .frame(width: width, height: 24 * hourHeight)
         .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 0.5).allowsHitTesting(false) }
-    }
-    private func movePeriod(_ offset: Int) {
-        selectedDay = calendar.date(byAdding: .day, value: offset * (mode == "週" ? 7 : 1), to: selectedDay)!
-        displayedMonth = selectedDay
     }
     private struct TimelinePosition {
         var event: HourEvent
@@ -505,7 +490,7 @@ struct MonthJumpView: View {
                     }
                 }
                 Button("移動") { select(month) }
-            }.navigationTitle("年月を選ぶ").navigationBarTitleDisplayMode(.inline)
+            }.scrollContentBackground(.hidden).navigationTitle("年月を選ぶ").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } } }
         }
     }

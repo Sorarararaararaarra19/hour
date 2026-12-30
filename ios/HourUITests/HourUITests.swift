@@ -13,8 +13,7 @@ final class HourUITests: XCTestCase {
         title.tap()
         title.typeText("架空のWish確認")
         XCTAssertFalse(app.textFields["wishCategory"].exists)
-        app.buttons["wishTag"].tap()
-        app.buttons["家族"].tap()
+        app.buttons["wishTag-0"].tap()
         let place = app.textFields["wishPlace"]
         XCTAssertTrue(place.exists)
         let search = app.buttons["searchWishPlace"]
@@ -39,13 +38,9 @@ final class HourUITests: XCTestCase {
         let eventTitle = app.textFields["eventTitle"]
         XCTAssertTrue(eventTitle.waitForExistence(timeout: 10))
         XCTAssertEqual(eventTitle.value as? String, "架空のWish確認")
-        let eventTag = app.buttons["eventTag"]
-        for _ in 0..<5 {
-            if eventTag.isHittable { break }
-            app.swipeUp()
-        }
-        XCTAssertTrue(eventTag.isHittable)
-        XCTAssertTrue((eventTag.label + " " + (eventTag.value as? String ?? "")).contains("家族"))
+        let eventTag = app.buttons["eventTag-0"]
+        XCTAssertTrue(eventTag.waitForExistence(timeout: 10))
+        XCTAssertTrue(eventTag.isSelected, "Wish tag must carry into the unified event editor")
         let eventPlace = editorField("eventPlace", in: app)
         let eventSearch = app.buttons["searchEventPlace"]
         XCTAssertLessThan(abs(eventPlace.frame.midY - eventSearch.frame.midY), 24)
@@ -79,6 +74,19 @@ final class HourUITests: XCTestCase {
         let color = app.descendants(matching: .any)["tagColor-0"].firstMatch
         XCTAssertTrue(color.waitForExistence(timeout: 10))
         XCTAssertTrue(color.isHittable)
+        color.tap()
+        XCTAssertTrue(app.buttons["palette-5E94C6"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "palette-")).count, 16)
+        app.buttons["palette-5E94C6"].tap()
+        XCTAssertTrue(app.buttons["palette-5E94C6"].isSelected)
+        capture(app, "unified-tag-palette")
+        app.buttons["paletteComplete"].tap()
+        XCTAssertTrue(color.waitForExistence(timeout: 10))
+        XCTAssertEqual(color.value as? String, "5E94C6")
+        app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
+        app.buttons["openSettings"].tap(); app.buttons["tagSettings"].tap()
+        XCTAssertTrue(app.buttons["tagColor-0"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["tagColor-0"].value as? String, "5E94C6")
         let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         image.name = "shared-tags-Settings"
         image.lifetime = .keepAlways
@@ -94,15 +102,19 @@ final class HourUITests: XCTestCase {
             XCTAssertTrue(navigation.isSelected)
             let header = app.otherElements["hourHeader"]
             XCTAssertTrue(header.waitForExistence(timeout: 10))
-            let logo = header.staticTexts["hourLogo"]
-            XCTAssertTrue(logo.isHittable)
-            XCTAssertGreaterThanOrEqual(logo.frame.minY, 10, "Logo must stay below the screen edge: \(logo.frame)")
-            XCTAssertLessThan(logo.frame.maxY, UIScreen.main.bounds.height / 3)
+            XCTAssertFalse(app.staticTexts["hourLogo"].exists)
+            XCTAssertTrue(app.buttons["openSettings"].isHittable)
             for name in ["Wish", "Calendar", "memory"] {
                 XCTAssertFalse(header.staticTexts[name].exists)
             }
             let addIdentifier = tab == "Wish" ? "addWish" : tab == "Calendar" ? "addEvent" : "addMemory"
-            XCTAssertTrue(app.buttons[addIdentifier].isHittable)
+            let addButton = app.buttons[addIdentifier]
+            XCTAssertTrue(addButton.isHittable)
+            XCTAssertGreaterThanOrEqual(addButton.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(addButton.frame.height, 44)
+            XCTAssertGreaterThan(addButton.frame.midX, app.frame.midX)
+            XCTAssertGreaterThan(addButton.frame.minY, app.frame.height * 0.6)
+            XCTAssertLessThan(addButton.frame.maxY, navigation.frame.minY)
             let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = "approved-design-" + tab
             attachment.lifetime = .keepAlways
@@ -224,44 +236,91 @@ final class HourUITests: XCTestCase {
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
     }
 
-    private func editorField(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
-        let form = app.collectionViews.firstMatch
-        for _ in 0..<12 {
-            // Lazy Form rows and multiline fields may change AX type as they
-            // appear. Re-resolve after each scroll, above the keyboard.
-            let field = app.textViews[identifier].exists ? app.textViews[identifier] : app.textFields[identifier]
-            let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY
-            if field.exists, field.isHittable, field.frame.minY > form.frame.minY + 60, field.frame.maxY < bottom - 8 {
-                return field
-            }
-            form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.45))
-                .press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.12)))
-        }
-        XCTFail("Could not reveal field \(identifier): \(app.debugDescription)")
-        return app.textFields[identifier]
+    private func entryScroll(in app: XCUIApplication) -> XCUIElement {
+        let page = app.scrollViews["hourPageScroll"].firstMatch
+        if page.exists { return page }
+        if app.collectionViews.firstMatch.exists { return app.collectionViews.firstMatch }
+        return app.scrollViews.firstMatch
     }
-
-    private func revealInMemoryForm(_ element: XCUIElement, in app: XCUIApplication) {
-        let form = app.collectionViews.firstMatch
-        for _ in 0..<8 {
-            let keyboardIntroduction = app.staticTexts["Speed up your typing by sliding your finger across the letters to compose a word."]
-            if keyboardIntroduction.exists {
-                // iOS can show QuickPath's first-use card when focus returns
-                // from PhotosPicker; complete that system introduction.
-                app.buttons["Continue"].tap()
-            }
-            let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : app.frame.maxY
-            if element.exists, element.isHittable,
-               element.frame.minY > form.frame.minY + 60, element.frame.maxY < bottom - 8 {
-                return
-            }
-            // Drag the Form's outer gutter above the keyboard. A full-screen
-            // swipe can land in the keyboard or in the TextEditor, and lazy
-            // Form rows (including Save) may not exist until scrolled in.
-            form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.45))
-                .press(forDuration: 0.05, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.12)))
+    private func editorField(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        if identifier == "eventNote", !app.textFields[identifier].exists, !app.textViews[identifier].exists {
+            let disclosure = app.buttons["メモを追加"]
+            revealInMemoryForm(disclosure, in: app); disclosure.tap()
         }
-        XCTFail("Could not reveal the memory form control. \(app.debugDescription)")
+        let field = app.textViews[identifier].exists ? app.textViews[identifier] : app.textFields[identifier]
+        revealInMemoryForm(field, in: app)
+        return field
+    }
+    private func revealInMemoryForm(_ element: XCUIElement, in app: XCUIApplication) {
+        let scroll = entryScroll(in: app)
+        for _ in 0..<12 {
+            let introduction = app.staticTexts["Speed up your typing by sliding your finger across the letters to compose a word."]
+            if introduction.exists { app.buttons["Continue"].tap() }
+            if ["saveMemory", "saveEvent"].contains(element.identifier), element.isHittable { return }
+            let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : scroll.frame.maxY
+            if element.exists, element.isHittable, element.frame.minY >= scroll.frame.minY,
+               element.frame.maxY < bottom - 4 { return }
+            let top = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.22))
+            let low = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.65))
+            if element.exists && element.frame.minY < scroll.frame.minY { top.press(forDuration: 0.05, thenDragTo: low) }
+            else { low.press(forDuration: 0.05, thenDragTo: top) }
+        }
+        XCTFail("Could not reveal control: \(element.identifier). \(app.debugDescription)")
+    }
+    private func revealInTimeline(_ element: XCUIElement, in app: XCUIApplication) {
+        let scroll = app.scrollViews["dayTimeline"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 10))
+        for _ in 0..<12 {
+            if element.exists, element.isHittable, element.frame.minY >= scroll.frame.minY,
+               element.frame.maxY <= scroll.frame.maxY { return }
+            let top = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2))
+            let low = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.8))
+            if element.exists && element.frame.minY < scroll.frame.minY { top.press(forDuration: 0.05, thenDragTo: low) }
+            else { low.press(forDuration: 0.05, thenDragTo: top) }
+        }
+        XCTFail("Could not reveal timeline slot")
+    }
+    private func setEditorTime(_ target: String, hour: Int, minute: Int, in app: XCUIApplication) {
+        app.buttons["eventTime-" + target].tap()
+        let wheels = app.datePickers["eventTimePicker"].pickerWheels
+        XCTAssertTrue(wheels.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertEqual(wheels.count, 2, "The Japanese time picker must expose hour and minute")
+        let h = wheels.element(boundBy: 0), m = wheels.element(boundBy: 1)
+        let hourSuffix = (h.value as? String ?? "").contains("時") ? "時" : ""
+        let minuteSuffix = (m.value as? String ?? "").contains("分") ? "分" : ""
+        h.adjust(toPickerWheelValue: "\(hour)" + hourSuffix)
+        m.adjust(toPickerWheelValue: String(format: "%02d", minute) + minuteSuffix)
+        app.buttons["finishEventDate"].tap()
+    }
+    private func selectCalendarDay(_ day: Date, in app: XCUIApplication) {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: day)
+        let date = app.buttons["day-\(parts.year!)-\(parts.month!)-\(parts.day!)"]
+        if !date.exists { app.buttons["次の月"].tap() }
+        revealEvent(date, in: app); date.tap()
+    }
+    private func selectWeekDay(_ day: Date, in app: XCUIApplication) {
+        app.buttons["calendarMode-週"].tap()
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: day)
+        let date = app.buttons["weekDay-\(parts.year!)-\(parts.month!)-\(parts.day!)"]
+        revealEvent(date, in: app); date.tap()
+        XCTAssertTrue(app.scrollViews["dayTimeline"].waitForExistence(timeout: 10))
+    }
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let image = XCTAttachment(screenshot: app.screenshot()); image.name = name; image.lifetime = .keepAlways; add(image)
+    }
+    private func screenLuminance(_ app: XCUIApplication) -> Double {
+        guard let image = UIImage(data: app.screenshot().pngRepresentation)?.cgImage,
+              let crop = image.cropping(to: CGRect(x: Double(image.width) * 0.1, y: Double(image.height) * 0.2,
+                                                   width: Double(image.width) * 0.8, height: Double(image.height) * 0.6)) else { return -1 }
+        var pixels = [UInt8](repeating: 0, count: 4)
+        let luminance = pixels.withUnsafeMutableBytes { bytes -> Double in
+            guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return -1 }
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let p = bytes.bindMemory(to: UInt8.self)
+            return (0.2126 * Double(p[0]) + 0.7152 * Double(p[1]) + 0.0722 * Double(p[2])) / 255
+        }
+        return luminance
     }
 
     func testLegacyEventOpensEditsAndPersistsAfterRelaunch() {
@@ -297,27 +356,31 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
     }
 
-    func testQuickInputTransfersToDetailsAndSaves() {
+    func testUnifiedInputSelectsDateAndTimeAndSaves() {
+        executionTimeAllowance = 240
         let app = launch()
         let tomorrow = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: Date())!
+        selectCalendarDay(tomorrow, in: app)
         app.buttons["addEvent"].tap()
-        let input = app.textFields["quickInput"].exists ? app.textFields["quickInput"] : app.textViews["quickInput"]
-        input.tap(); input.typeText("明日11–13時 ランチ")
-        app.buttons["詳細入力で調整"].tap()
-        XCTAssertEqual(app.textFields["eventTitle"].value as? String, "ランチ")
-        assertDatePicker(app.cells.containing(.staticText, identifier: "開始").datePickers.firstMatch, day: tomorrow, hour: 11)
-        assertDatePicker(app.cells.containing(.staticText, identifier: "終了").datePickers.firstMatch, day: tomorrow, hour: 13)
-        append(" 詳細確認", to: app.textFields["eventTitle"], expected: "ランチ 詳細確認")
+        XCTAssertFalse(app.textFields["quickInput"].exists)
+        XCTAssertFalse(app.segmentedControls.buttons["詳細入力"].exists)
+        app.textFields["eventTitle"].tap(); app.textFields["eventTitle"].typeText("ランチ 詳細確認")
+        setEditorTime("start", hour: 11, minute: 0, in: app)
+        setEditorTime("end", hour: 13, minute: 0, in: app)
+        assertDatePicker(app.buttons["eventTime-start"], day: tomorrow, hour: 11)
+        assertDatePicker(app.buttons["eventTime-end"], day: tomorrow, hour: 13)
+        capture(app, "unified-event-editor")
         app.buttons["saveEvent"].tap()
         let event = app.buttons.containing(.staticText, identifier: "ランチ 詳細確認").firstMatch
-        revealEvent(event, in: app)
-        event.staticTexts["ランチ 詳細確認"].tap()
+        revealEvent(event, in: app); event.staticTexts["ランチ 詳細確認"].tap()
         XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["eventSharingIndicator"].firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["共有設定"].exists)
+        capture(app, "unified-event-detail")
         app.buttons["editEvent"].tap()
-        XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["eventTitle"].value as? String, "ランチ 詳細確認")
-        assertDatePicker(app.cells.containing(.staticText, identifier: "開始").datePickers.firstMatch, day: tomorrow, hour: 11)
-        assertDatePicker(app.cells.containing(.staticText, identifier: "終了").datePickers.firstMatch, day: tomorrow, hour: 13)
+        assertDatePicker(app.buttons["eventTime-start"], day: tomorrow, hour: 11)
+        assertDatePicker(app.buttons["eventTime-end"], day: tomorrow, hour: 13)
     }
 
     func testPhotoPickerCancelPreservesTypedMemory() {
@@ -330,7 +393,7 @@ final class HourUITests: XCTestCase {
         input.tap(); input.typeText(note)
         XCTAssertTrue(app.buttons["finishMemoryNote"].waitForExistence(timeout: 10))
         app.buttons["finishMemoryNote"].tap()
-        let form = app.collectionViews.firstMatch
+        let form = entryScroll(in: app)
         for _ in 0..<5 {
             if app.buttons["chooseMemoryPhoto"].isHittable { break }
             form.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.2))
@@ -437,59 +500,44 @@ final class HourUITests: XCTestCase {
         app.buttons["tab-memory"].tap()
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 3))
-        app.navigationBars["日記"].buttons.firstMatch.tap()
+        app.navigationBars["記録の詳細"].buttons.firstMatch.tap()
         app.buttons["openSettings"].tap()
-        let entries = ["widgetSettings", "backupSettings", "planned-外部カレンダー連携",
-                       "planned-アカウント", "planned-招待", "planned-端末間同期"]
-        for identifier in entries {
-            let label = app.buttons[identifier]
-            for _ in 0..<12 {
-                if label.exists && label.isHittable { break }
-                app.swipeUp()
-            }
-            XCTAssertTrue(label.exists && label.isHittable, "The setting must be reachable: \(identifier)")
-            if identifier == "backupSettings" {
-                label.tap()
-                XCTAssertTrue(app.buttons["バックアップを書き出す"].waitForExistence(timeout: 5))
-                XCTAssertTrue(app.buttons["ファイルから復元する"].exists)
-                app.navigationBars["バックアップと復元"].buttons["設定"].tap()
-            }
+        for identifier in ["widgetSettings", "backupSettings", "integrationSettings"] {
+            let row = app.buttons[identifier]
+            revealInMemoryForm(row, in: app)
+            XCTAssertTrue(row.isHittable, identifier)
         }
+        app.buttons["backupSettings"].tap()
+        XCTAssertTrue(app.buttons["バックアップを書き出す"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["ファイルから復元する"].exists)
+        app.navigationBars["バックアップと復元"].buttons.firstMatch.tap()
+        let integrations = app.buttons["integrationSettings"]
+        revealInMemoryForm(integrations, in: app); integrations.tap()
+        for identifier in ["planned-外部カレンダー連携", "planned-アカウント", "planned-招待", "planned-端末間同期"] {
+            XCTAssertTrue(app.buttons[identifier].waitForExistence(timeout: 10), identifier)
+        }
+
     }
 
-    func testQuickEventEditAndRelaunch() {
+    func testUnifiedEventEditAndRelaunch() {
         let app = launch()
         app.buttons["addEvent"].tap()
-        let input = app.textFields["quickInput"].exists ? app.textFields["quickInput"] : app.textViews["quickInput"]
-        input.tap(); input.typeText("明日11–13時 ランチ確認")
+        app.textFields["eventTitle"].tap(); app.textFields["eventTitle"].typeText("ランチ確認")
         app.buttons["saveEvent"].tap()
         let event = app.buttons.containing(.staticText, identifier: "ランチ確認").firstMatch
-        revealEvent(event, in: app)
-        // A plain SwiftUI HStack button can include transparent Spacer area.
-        // Tap its visible title, rather than the empty centre of the row.
-        let eventLabel = event.staticTexts["ランチ確認"]
-        XCTAssertTrue(eventLabel.waitForExistence(timeout: 10))
-        eventLabel.tap()
+        revealEvent(event, in: app); event.staticTexts["ランチ確認"].tap()
         XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 10))
         app.buttons["editEvent"].tap()
         XCTAssertTrue(app.navigationBars["予定を編集"].waitForExistence(timeout: 10))
-        let title = app.textFields["eventTitle"]
-        let expectedTitle = "ランチ確認 編集済み"
-        append(" 編集済み", to: title, expected: expectedTitle)
+        let expected = "ランチ確認 編集済み"
+        append(" 編集済み", to: app.textFields["eventTitle"], expected: expected)
         app.buttons["saveEvent"].tap()
-        let detailTitle = app.staticTexts["eventDetailTitle"]
-        XCTAssertTrue(detailTitle.waitForExistence(timeout: 10))
-        XCTAssertEqual(detailTitle.label, expectedTitle)
-        app.terminate()
-        app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
-        app.launch()
-        XCTAssertTrue(app.buttons["次の月"].waitForExistence(timeout: 3))
-        let calendar = Calendar(identifier: .gregorian)
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: Date())!
-        if !calendar.isDate(tomorrow, equalTo: Date(), toGranularity: .month) { app.buttons["次の月"].tap() }
-        let parts = calendar.dateComponents([.year, .month, .day], from: tomorrow)
-        app.buttons["day-\(parts.year!)-\(parts.month!)-\(parts.day!)"].tap()
-        XCTAssertTrue(app.staticTexts[expectedTitle].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["eventDetailTitle"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["eventDetailTitle"].label, expected)
+        app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
+        let restored = app.buttons.containing(.staticText, identifier: expected).firstMatch
+        revealEvent(restored, in: app)
+        XCTAssertTrue(restored.exists)
     }
 
     func testExistingPhotoMemoryEditAtAccessibilitySize() {
@@ -601,31 +649,37 @@ final class HourUITests: XCTestCase {
     }
 
     func testDisplaySettingsPersistAfterRelaunch() {
+        executionTimeAllowance = 240
         let app = launch()
-        app.buttons["openSettings"].tap()
-        let toggle = app.switches["darkMode"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        let before = toggle.value as? String
-        tapSwitch(toggle)
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before ?? "0"), object: toggle)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 10), .completed)
-        let after = toggle.value as? String
-        XCTAssertNotEqual(after, before)
+        app.buttons["openSettings"].tap(); app.buttons["appearanceSettings"].tap()
+        XCTAssertTrue(app.buttons["appearance-light"].waitForExistence(timeout: 10))
+        let light = screenLuminance(app)
+        XCTAssertGreaterThanOrEqual(light, 0)
+        app.buttons["appearance-dark"].tap()
+        XCTAssertTrue(app.buttons["appearance-dark"].isSelected)
+        let dark = screenLuminance(app)
+        XCTAssertGreaterThanOrEqual(dark, 0)
+        XCTAssertLessThan(dark, light - 0.2, "The OPEN settings sheet must change, not just its background")
+        capture(app, "unified-dark-appearance")
+        app.buttons["themeSetting"].tap()
+        XCTAssertTrue(app.buttons["palette-4F8C63"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "palette-")).count, 16)
+        app.buttons["palette-4F8C63"].tap(); app.buttons["paletteComplete"].tap()
+        app.navigationBars["外観"].buttons.firstMatch.tap()
         app.buttons["fontSetting"].tap()
-        let webFont = app.buttons["font-NotoSansJP"]
-        XCTAssertTrue(webFont.waitForExistence(timeout: 10))
-        XCTAssertTrue(webFont.isEnabled, "The bundled font must register")
-        webFont.tap()
-        app.terminate()
-        app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
-        app.launch()
+        let font = app.buttons["font-丸ゴシック"]
+        XCTAssertTrue(font.waitForExistence(timeout: 10)); font.tap()
+        XCTAssertTrue(font.isSelected)
+        XCTAssertFalse(app.buttons["font-NotoSansJP"].exists)
+        app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
         app.buttons["openSettings"].tap()
-        XCTAssertTrue(app.switches["darkMode"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.switches["darkMode"].value as? String, after)
-        let fontSetting = app.buttons["fontSetting"]
-        XCTAssertTrue(fontSetting.label.contains("Noto Sans JP") ||
-                      (fontSetting.value as? String) == "Noto Sans JP" ||
-                      app.staticTexts["Noto Sans JP"].exists)
+        XCTAssertTrue(app.buttons["fontSetting"].label.contains("丸ゴシック") || app.staticTexts["丸ゴシック"].exists)
+        app.buttons["appearanceSettings"].tap()
+        XCTAssertTrue(app.buttons["appearance-dark"].isSelected)
+        XCTAssertLessThan(screenLuminance(app), light - 0.2)
+        app.buttons["themeSetting"].tap()
+        XCTAssertTrue(app.buttons["palette-4F8C63"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["palette-4F8C63"].isSelected)
     }
 
     func testMemoryCalendarMarksAndUsesSelectedDateForNewRecord() {
@@ -675,20 +729,18 @@ final class HourUITests: XCTestCase {
     func testCalendarModesAndDetailedEventPersistence() {
         executionTimeAllowance = 240
         let app = launch()
-        app.segmentedControls["calendarMode"].buttons["日"].tap()
-        XCTAssertTrue(app.staticTexts["時刻"].waitForExistence(timeout: 10))
-        app.segmentedControls["calendarMode"].buttons["週"].tap()
-        XCTAssertTrue(app.staticTexts["時刻"].exists)
-        app.segmentedControls["calendarMode"].buttons["月"].tap()
-        app.buttons["addEvent"].tap()
-        app.segmentedControls.buttons["詳細入力"].tap()
+        app.buttons["calendarMode-日"].tap()
+        XCTAssertTrue(app.scrollViews["dayTimeline"].waitForExistence(timeout: 10))
+        capture(app, "unified-calendar-day")
+        app.buttons["calendarMode-週"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["weekAgenda"].firstMatch.waitForExistence(timeout: 10))
+        capture(app, "unified-calendar-week")
+        app.buttons["calendarMode-月"].tap(); app.buttons["addEvent"].tap()
         app.textFields["eventTitle"].tap(); app.textFields["eventTitle"].typeText("架空の詳細予定")
-        tapSwitch(app.switches["終日"])
-        let allDay = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: app.switches["終日"])
-        XCTAssertEqual(XCTWaiter.wait(for: [allDay], timeout: 10), .completed)
+        tapSwitch(app.switches["eventAllDay"])
+        XCTAssertEqual(app.switches["eventAllDay"].value as? String, "1")
         for (identifier, value) in [("eventPlace", "架空の公園"), ("eventNote", "詳細の保存テスト")] {
-            let field = editorField(identifier, in: app)
-            field.tap(); field.typeText(value)
+            let field = editorField(identifier, in: app); field.tap(); field.typeText(value)
         }
         app.buttons["saveEvent"].tap()
         app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
@@ -696,7 +748,8 @@ final class HourUITests: XCTestCase {
         revealEvent(event, in: app)
         XCTAssertTrue(event.staticTexts["終日"].exists)
         XCTAssertTrue(event.staticTexts["架空の公園"].exists)
-        XCTAssertTrue(event.staticTexts["詳細の保存テスト"].exists)
+        event.staticTexts["架空の詳細予定"].tap()
+        XCTAssertTrue(app.staticTexts["詳細の保存テスト"].waitForExistence(timeout: 10))
     }
 
     func testCalendarBandsAndTimeSlotDraft() {
@@ -725,7 +778,7 @@ final class HourUITests: XCTestCase {
                                  "Keep space between the month band and the next row")
         }
         let overflowDay = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND value == %@", "day-", "帯に収まらない連日予定1件"
+            format: "identifier BEGINSWITH %@ AND value == %@", "day-", "表示しきれない予定1件"
         )).firstMatch
         XCTAssertTrue(overflowDay.exists)
         if let first = heights.first {
@@ -750,57 +803,41 @@ final class HourUITests: XCTestCase {
         let today = calendar.startOfDay(for: Date())
         let weekday = calendar.component(.weekday, from: today)
         let monday = calendar.date(byAdding: .day, value: -((weekday + 5) % 7), to: today)!
-        let mode = app.segmentedControls["calendarMode"]
-        for (label, day) in [("日", today), ("週", monday)] {
-            mode.buttons[label].tap()
-            if label == "週" {
-                let weekBand = app.buttons.matching(identifier: "weekEventBand")
-                    .matching(NSPredicate(format: "label == %@", title)).firstMatch
-                XCTAssertTrue(weekBand.waitForExistence(timeout: 10))
-                let header = app.staticTexts["時刻"]
-                XCTAssertTrue(header.exists)
-                XCTAssertLessThan(weekBand.frame.minY - header.frame.midY, 44,
-                                  "The band belongs directly below the dates, above the all-day rows")
-                let weekScreenshot = XCTAttachment(screenshot: app.screenshot())
-                weekScreenshot.name = "calendar-week-bands"
-                weekScreenshot.lifetime = .keepAlways
-                add(weekScreenshot)
-            }
-            let date = calendar.dateComponents([.year, .month, .day], from: day)
-            let slot = app.buttons["timeSlot-\(date.year!)-\(date.month!)-\(date.day!)-3"]
-            revealEvent(slot, in: app)
-            slot.tap()
-            let start = app.cells.containing(.staticText, identifier: "開始").datePickers.firstMatch
-            assertDatePicker(start, day: day, hour: 1, minute: 30)
-            let end = app.cells.containing(.staticText, identifier: "終了").datePickers.firstMatch
-            assertDatePicker(end, day: day, hour: 2, minute: 30)
+        app.buttons["calendarMode-週"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["weekAgenda"].firstMatch.waitForExistence(timeout: 10))
+        let weekly = app.buttons.containing(.staticText, identifier: title).firstMatch
+        revealEvent(weekly, in: app); XCTAssertTrue(weekly.isHittable)
+        capture(app, "calendar-week-bands")
+        for day in [today, monday] {
+            selectWeekDay(day, in: app)
+            let parts = calendar.dateComponents([.year, .month, .day], from: day)
+            let slot = app.buttons["timeSlot-\(parts.year!)-\(parts.month!)-\(parts.day!)-17"]
+            revealInTimeline(slot, in: app); slot.tap()
+            XCTAssertTrue(app.textFields["eventTitle"].waitForExistence(timeout: 10))
+            assertDatePicker(app.buttons["eventTime-start"], day: day, hour: 8, minute: 30)
+            assertDatePicker(app.buttons["eventTime-end"], day: day, hour: 9, minute: 30)
             app.navigationBars["予定を追加"].buttons["キャンセル"].tap()
+            app.buttons["calendarMode-週"].tap()
         }
+
     }
 
-    func testQuickAllDayCarriesPlaceAndTagToEventDetail() {
+    func testUnifiedAllDayCarriesPlaceAndTagToEventDetail() {
         let app = launch()
         app.buttons["addEvent"].tap()
-        app.buttons["eventTag"].tap()
-        app.buttons["家族"].tap()
-        let input = app.textFields["quickInput"].exists ? app.textFields["quickInput"] : app.textViews["quickInput"]
-        input.tap()
-        input.typeText("今日 終日 架空の旅行 @架空の公園")
-        app.buttons["詳細入力で調整"].tap()
-        XCTAssertTrue(app.switches["終日"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.switches["終日"].value as? String, "1")
-        let place = editorField("eventPlace", in: app)
-        XCTAssertEqual(place.value as? String, "架空の公園")
+        app.textFields["eventTitle"].tap(); app.textFields["eventTitle"].typeText("架空の旅行")
+        tapSwitch(app.switches["eventAllDay"])
+        revealInMemoryForm(app.buttons["eventTag-0"], in: app)
+        app.buttons["eventTag-0"].tap()
+        XCTAssertEqual(app.switches["eventAllDay"].value as? String, "1")
+        let place = editorField("eventPlace", in: app); place.tap(); place.typeText("架空の公園")
         app.buttons["saveEvent"].tap()
         let event = app.buttons.containing(.staticText, identifier: "架空の旅行").firstMatch
-        revealEvent(event, in: app)
-        event.staticTexts["架空の旅行"].tap()
+        revealEvent(event, in: app); event.staticTexts["架空の旅行"].tap()
         XCTAssertTrue(app.staticTexts["eventDetailPlace"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["eventDetailPlace"].label, "架空の公園")
         XCTAssertTrue(app.descendants(matching: .any)["eventDetailTag"].firstMatch.exists)
-        let mapMenu = app.buttons["openEventMap"]
-        XCTAssertTrue(mapMenu.waitForExistence(timeout: 10))
-        mapMenu.tap()
+        app.buttons["openEventMap"].tap()
         XCTAssertTrue(app.buttons["Appleマップ"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Google マップ"].exists)
     }

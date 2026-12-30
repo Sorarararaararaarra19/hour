@@ -26,60 +26,58 @@ struct EventDetailView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            HourPage {
                 if let event {
-                    Section {
-                        Text(event.title).font(typography.font(.title2).bold())
+                    HStack(alignment: .top) {
+                        Text(event.title).font(typography.font(.title2).weight(.semibold))
                             .accessibilityIdentifier("eventDetailTitle")
-                        Text(event.dateCaption()).accessibilityIdentifier("eventDetailDate")
-                        LabeledContent("共有設定", value: event.shared == true ? "オン（共有機能は準備中）" : "オフ")
-                        if let rule = event.recurrence, rule.kind != .none {
-                            LabeledContent("繰り返し", value: rule.kind == .custom
-                                           ? "\(rule.interval)\(rule.unit.rawValue)ごと" : rule.kind.rawValue)
-                        }
-                        if let tag = EventTag.decode(tagsJSON).first(where: { $0.id == event.tag }), !tag.label.isEmpty {
-                            HourTagLabel(tag: tag)
-                                .accessibilityIdentifier("eventDetailTag")
-                        }
-                    }.listRowBackground(theme.white)
+                        Spacer(minLength: 12)
+                        Image(systemName: "square.and.arrow.up").font(.title3)
+                            .overlay { if event.shared != true { Image(systemName: "line.diagonal").foregroundStyle(theme.muted) } }
+                            .frame(width: 44, height: 44)
+                            .accessibilityLabel(event.shared == true ? "共有オン（準備中）" : "共有オフ")
+                            .accessibilityIdentifier("eventSharingIndicator")
+                    }
+                    Text(dateText(event)).font(typography.font(.subheadline)).foregroundStyle(theme.muted)
+                        .accessibilityLabel(event.dateCaption()).accessibilityIdentifier("eventDetailDate")
+                    Text(event.allDay == true ? "終日" : event.start.formatted(date: .omitted, time: .shortened) + "–" + event.end.formatted(date: .omitted, time: .shortened))
+                        .font(typography.font(.title).weight(.medium)).monospacedDigit()
+                    if let tag = EventTag.decode(tagsJSON).first(where: { $0.id == event.tag }), !tag.label.isEmpty {
+                        HourTagLabel(tag: tag).accessibilityIdentifier("eventDetailTag")
+                    }
+                    HourRule()
                     if let place = event.place, !place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Section("場所") {
-                            Text(place).accessibilityIdentifier("eventDetailPlace")
-                            if let address = event.mapPlace?.address, !address.isEmpty, address != place {
-                                Text(address).foregroundStyle(theme.muted)
-                            }
-                            if let appleURL = event.appleMapsURL, let googleURL = event.googleMapsURL {
-                                Button {
-                                    showingMapOptions = true
-                                } label: {
-                                    Label("地図で開く", systemImage: "map")
-                                }
+                        Label(place, systemImage: "mappin.and.ellipse").accessibilityIdentifier("eventDetailPlace")
+                        if let address = event.mapPlace?.address, !address.isEmpty, address != place {
+                            Text(address).font(typography.font(.caption)).foregroundStyle(theme.muted)
+                        }
+                        if let appleURL = event.appleMapsURL, let googleURL = event.googleMapsURL {
+                            Button { showingMapOptions = true } label: { Label("地図で開く", systemImage: "map").frame(minHeight: 44) }
                                 .accessibilityIdentifier("openEventMap")
                                 .confirmationDialog("地図で開く", isPresented: $showingMapOptions, titleVisibility: .visible) {
                                     Button("Appleマップ") { openURL(appleURL) }
                                     Button("Google マップ") { openURL(googleURL) }
                                     Button("キャンセル", role: .cancel) { }
                                 }
-                            }
-                        }.listRowBackground(theme.white)
+                        }
+                        HourRule()
                     }
                     if let note = event.note, !note.isEmpty {
-                        Section("メモ") { Text(note).textSelection(.enabled) }.listRowBackground(theme.white)
+                        Label { Text(note).textSelection(.enabled) } icon: { Image(systemName: "text.alignleft") }
+                        HourRule()
+                    }
+                    if let rule = event.recurrence, rule.kind != .none {
+                        Label(rule.kind == .custom ? "\(rule.interval)\(rule.unit.rawValue)ごと" : rule.kind.rawValue, systemImage: "repeat")
+                            .foregroundStyle(theme.muted)
                     }
                     if let links = event.relatedLinks, let urls = HourLink.urls(links), !urls.isEmpty {
-                        Section("関連リンク") {
-                            ForEach(urls, id: \.absoluteString) { url in Link(url.absoluteString, destination: url) }
-                        }.listRowBackground(theme.white)
+                        ForEach(urls, id: \.absoluteString) { url in Link(destination: url) { Label(url.host ?? url.absoluteString, systemImage: "link") }.frame(minHeight: 44) }
                     }
                     if let id = event.wishID, let wish = store.wishes.first(where: { $0.id == id }) {
-                        Section("関連するWish") { Text(wish.title) }.listRowBackground(theme.white)
+                        Label(wish.title, systemImage: "star").font(typography.font(.subheadline))
                     }
-                } else {
-                    Text("予定が見つかりません。")
-                }
+                } else { Text("予定が見つかりません。") }
             }
-            .scrollContentBackground(.hidden).background(theme.paper)
-            .foregroundStyle(theme.ink)
             .navigationTitle("予定の詳細").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } }
@@ -107,7 +105,13 @@ struct EventDetailView: View {
                 EventEditorView(selectedDay: target.event.start, event: target.event,
                                 editingSingleOccurrence: target.singleOccurrence, onSave: onSave)
             }
-        }
+        }.hourAppearance()
+    }
+    private func dateText(_ event: HourEvent) -> String {
+        if event.allDay == true { return event.dateCaption().replacingOccurrences(of: " · 終日", with: "") }
+        let first = event.start.formatted(.dateTime.year().month().day().weekday(.abbreviated))
+        return MonthCalendar.gregorian().isDate(event.start, inSameDayAs: event.end) ? first
+            : first + "–" + event.end.formatted(.dateTime.month().day().weekday(.abbreviated))
     }
 }
 

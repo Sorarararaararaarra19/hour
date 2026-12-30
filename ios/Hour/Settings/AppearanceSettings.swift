@@ -1,65 +1,80 @@
 import SwiftUI
 import UIKit
 
-struct ThemeSettingsView: View {
-    @Environment(\.hourTypography) private var typography
-    @Binding var selection: Int
-    private let dayNames = ["日", "月", "火", "水", "木", "金", "土"]
-
+struct AppearanceSettingsView: View {
+    @Environment(\.hourPalette) private var theme
+    @AppStorage("hour.appearance", store: HourPreferences.defaults) private var mode = ""
+    @AppStorage("hour.dark", store: HourPreferences.defaults) private var legacyDark = false
+    @AppStorage("hour.theme", store: HourPreferences.defaults) private var themeIndex = 0
+    @State private var icon: HourAppIcon = .standard
+    private var selectedMode: String { mode.isEmpty ? (legacyDark ? "dark" : "light") : mode }
     var body: some View {
-        let palette = HourPalette(index: selection)
-        Form {
-            Section("プレビュー") {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("12月").font(typography.font(.headline))
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)) {
-                        ForEach(dayNames, id: \.self) { day in
-                            Text(day).font(typography.font(.caption)).lineLimit(1).minimumScaleFactor(0.5)
-                        }
-                        ForEach(6...12, id: \.self) { day in
-                            Text(verbatim: String(day))
-                                .font(typography.font(.body)).lineLimit(1).minimumScaleFactor(0.4)
-                                .frame(maxWidth: .infinity, minHeight: 32)
-                                .foregroundStyle(day == 11 ? palette.buttonText : palette.ink)
-                                .background(day == 11 ? palette.green : .clear, in: RoundedRectangle(cornerRadius: 5))
-                        }
-                    }
-                    Label("12:00 一緒にランチ", systemImage: "circle.fill")
-                        .font(typography.font(.subheadline)).foregroundStyle(palette.green)
+        List {
+            Section("表示モード") {
+                modeOption("端末に合わせる", id: "system")
+                modeOption("ライト", id: "light")
+                modeOption("ダーク", id: "dark")
+            }
+            Section {
+                NavigationLink { ThemeSettingsView(selection: $themeIndex) } label: {
+                    HStack {
+                        Text("テーマカラー"); Spacer()
+                        Circle().fill(theme.green).frame(width: 18, height: 18)
+                        Text(HourColorPalette.name(for: theme.accentHex)).foregroundStyle(theme.muted)
+                    }.frame(minHeight: 44)
+                }.accessibilityIdentifier("themeSetting")
+                NavigationLink { IconSettingsView(applied: $icon) } label: {
+                    LabeledContent("アプリアイコン", value: icon.label).frame(minHeight: 44)
                 }
-                .foregroundStyle(palette.ink)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("カレンダーと予定のプレビュー")
-                .accessibilityIdentifier("themePreview")
-            }.listRowBackground(palette.white)
-            Section("カラーテーマ") {
-                Picker("カラーテーマ", selection: $selection) {
-                    ForEach(HourPalette.themes.indices, id: \.self) { index in
-                        Label {
-                            Text(HourPalette.themes[index].0)
-                        } icon: {
-                            Circle().fill(HourPalette(index: index).green).frame(width: 16, height: 16)
-                        }.tag(index)
-                    }
-                }.pickerStyle(.inline)
-            }.listRowBackground(palette.white)
-        }
-        .scrollContentBackground(.hidden).background(palette.paper)
-        .navigationTitle("カラーテーマ")
+            }
+        }.listStyle(.plain).scrollContentBackground(.hidden).background(theme.paper)
+            .navigationTitle("外観").navigationBarTitleDisplayMode(.inline)
+            .onAppear { icon = HourAppIcon.allCases.first { $0.systemName == UIApplication.shared.alternateIconName } ?? .standard }
+    }
+    private func modeOption(_ title: String, id: String) -> some View {
+        Button { mode = id; if id != "system" { legacyDark = id == "dark" } } label: {
+            HStack {
+                Text(title).foregroundStyle(theme.ink); Spacer()
+                if selectedMode == id { Image(systemName: "checkmark").foregroundStyle(theme.green) }
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("appearance-" + id)
+            .accessibilityAddTraits(selectedMode == id ? [.isSelected] : [])
+            .listRowBackground(theme.paper)
+    }
+}
+
+struct ThemeSettingsView: View {
+    @Binding var selection: Int
+    @AppStorage("hour.themeHex", store: HourPreferences.defaults) private var hex = -1
+    var body: some View {
+        HourColorPickerView(title: "テーマカラー", selection: Binding(get: {
+            (0...0xffffff).contains(hex) ? UInt32(hex) : HourPalette(index: selection).accentHex
+        }, set: { hex = Int($0) }))
     }
 }
 
 struct FontSettingsView: View {
     @Environment(\.hourPalette) private var theme
     @Binding var selection: String
+    @AppStorage("hour.textSizeAdjustment", store: HourPreferences.defaults) private var textAdjustment = 0
 
     var body: some View {
-        Form {
+        List {
             Section {
-                ForEach(HourTypography.webFonts.map(\.id) + HourTypography.systemNames, id: \.self) { id in
+                ForEach(HourTypography.systemNames, id: \.self) { id in
                     option(id)
                 }
             }.listRowBackground(theme.white)
+            Section("文字の大きさ") {
+                HStack {
+                    Text("小").font(.caption)
+                    Slider(value: Binding(get: { Double(textAdjustment) }, set: { textAdjustment = Int($0) }), in: -1...2, step: 1)
+                        .accessibilityLabel("文字の大きさ").accessibilityIdentifier("textSizeAdjustment")
+                    Text("大").font(.title3)
+                }
+                Text("端末の文字サイズに合わせて調整します。")
+                    .font(.footnote).foregroundStyle(theme.muted)
+            }
             Section("ライセンス") {
                 NavigationLink("フォントのライセンス") {
                     List(HourTypography.webFonts) { font in
@@ -76,7 +91,7 @@ struct FontSettingsView: View {
             }.listRowBackground(theme.white)
         }
         .scrollContentBackground(.hidden).background(theme.paper)
-        .navigationTitle("フォント")
+        .listStyle(.plain).navigationTitle("文字")
     }
 
     private func option(_ id: String) -> some View {
@@ -85,16 +100,17 @@ struct FontSettingsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(typography.label).foregroundStyle(theme.ink)
-                    Text("12/12  09:00 一緒にランチ")
+                    Text("12月30日 11:00 ランチ")
                         .font(typography.font(.subheadline)).foregroundStyle(theme.muted)
                         .accessibilityHidden(true)
                 }
                 Spacer()
-                if selection == id { Image(systemName: "checkmark").foregroundStyle(theme.green).accessibilityHidden(true) }
+                if HourTypography(id: selection).resolvedID == id { Image(systemName: "checkmark").foregroundStyle(theme.green).accessibilityHidden(true) }
             }
         }
+        .frame(minHeight: 64)
         .disabled(!typography.isAvailable)
-        .accessibilityAddTraits(selection == id ? .isSelected : [])
+        .accessibilityAddTraits(HourTypography(id: selection).resolvedID == id ? .isSelected : [])
         .accessibilityIdentifier("font-\(id)")
     }
 }

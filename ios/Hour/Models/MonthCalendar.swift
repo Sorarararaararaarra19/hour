@@ -5,7 +5,7 @@ enum MonthCalendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "ja_JP")
         calendar.timeZone = timeZone
-        calendar.firstWeekday = 1
+        calendar.firstWeekday = 2
         return calendar
     }
 
@@ -15,7 +15,7 @@ enum MonthCalendar {
 
     static func days(in month: Date, calendar: Calendar) -> [Date] {
         let first = firstDay(of: month, calendar: calendar)
-        let offset = calendar.component(.weekday, from: first) - 1
+        let offset = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
         let count = calendar.range(of: .day, in: .month, for: first)!.count
         let cellCount = ((offset + count + 6) / 7) * 7
         return (0..<cellCount).map {

@@ -206,6 +206,36 @@ struct Milestone: Codable, Identifiable, Equatable {
     }
 }
 
+/// Stable color values rather than palette positions keep existing preferences
+/// and tag IDs intact when a newer palette is presented.
+enum HourColorPalette {
+    struct Swatch: Identifiable, Equatable {
+        let name: String
+        let hex: UInt32
+        var id: UInt32 { hex }
+    }
+    static let swatches: [Swatch] = [
+        .init(name: "ネイビー", hex: 0x4e6184), .init(name: "スレート", hex: 0x667180),
+        .init(name: "グレー", hex: 0xadb3ba), .init(name: "ブラウン", hex: 0x92715b),
+        .init(name: "レッド", hex: 0xb65353), .init(name: "ローズ", hex: 0xc77f96),
+        .init(name: "コーラル", hex: 0xde977f), .init(name: "オレンジ", hex: 0xcd8a45),
+        .init(name: "マスタード", hex: 0xb79c45), .init(name: "オリーブ", hex: 0x879353),
+        .init(name: "セージ", hex: 0x4f8c63), .init(name: "グリーン", hex: 0x9ab99b),
+        .init(name: "ティール", hex: 0x4e9793), .init(name: "ブルー", hex: 0x5e94c6),
+        .init(name: "インディゴ", hex: 0x777db0), .init(name: "ラベンダー", hex: 0xa18ebb)
+    ]
+    static func name(for hex: UInt32) -> String { swatches.first { $0.hex == hex }?.name ?? "以前の色" }
+    static func usesDarkText(on hex: UInt32) -> Bool {
+        func linear(_ value: UInt32) -> Double {
+            let channel = Double(value) / 255
+            return channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        let light = 0.2126 * linear((hex >> 16) & 255) + 0.7152 * linear((hex >> 8) & 255) + 0.0722 * linear(hex & 255)
+        // Choose the stronger contrast against black or white.
+        return (light + 0.05) / 0.05 > 1.05 / (light + 0.05)
+    }
+}
+
 enum LibraryError: LocalizedError {
     case emptyMemory, noteTooLong, invalidPhoto, photoTooLarge, missingRecord
     case unsupportedVersion, duplicateID, missingPhoto, invalidBackup, backupTooLarge

@@ -8,149 +8,140 @@ struct SettingsView: View {
     @Environment(\.hourPalette) private var theme
     @Environment(\.hourTypography) private var typography
     @AppStorage("hour.theme", store: HourPreferences.defaults) private var themeIndex = 0
-    @AppStorage("hour.dark", store: HourPreferences.defaults) private var dark = false
     @AppStorage("hour.font", store: HourPreferences.defaults) private var font = "標準"
     @AppStorage("hour.memoryLayout", store: HourPreferences.defaults) private var memoryLayout = "diary"
-    @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
-    @AppStorage("hour.groupName", store: HourPreferences.defaults) private var groupName = "わたしたち"
-    @AppStorage("hour.memberName", store: HourPreferences.defaults) private var memberName = "自分"
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tags = ""
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestones = ""
-    @State private var icon: HourAppIcon = .standard
-    @AppStorage("hour.notificationsEnabled", store: HourPreferences.defaults) private var notificationsEnabled = false
-
-    private var themeName: String {
-        let themes = HourPalette.themes
-        return themes[themes.indices.contains(themeIndex) ? themeIndex : 0].0
-    }
-
-    private var tagCount: Int { EventTag.decode(tags).filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count }
-
     var body: some View {
         NavigationStack {
-            Form {
-                Section("外観") {
-                    NavigationLink {
-                        IconSettingsView(applied: $icon)
-                    } label: {
-                        LabeledContent("アプリアイコン") {
-                            HStack(spacing: 6) {
-                                Image(icon.previewName).resizable().frame(width: 25, height: 25)
-                                    .clipShape(RoundedRectangle(cornerRadius: 5)).accessibilityHidden(true)
-                                Text(icon.label)
-                            }
-                        }
-                    }
-                    NavigationLink {
-                        FontSettingsView(selection: $font)
-                    } label: {
-                        LabeledContent("フォント", value: typography.label)
-                    }.accessibilityIdentifier("fontSetting")
-                    NavigationLink("ウィジェット") {
-                        Form {
+            List {
+                Section("見た目と操作") {
+                    row("外観", icon: "paintpalette", value: "", identifier: "appearanceSettings") { AppearanceSettingsView() }
+                    row("文字", icon: "textformat", value: typography.label, identifier: "fontSetting") { FontSettingsView(selection: $font) }
+                    row("カレンダー表示", icon: "calendar", value: "月曜始まり", identifier: "calendarSettings") { CalendarSettingsView() }
+                    row("ウィジェット", icon: "square.grid.2x2", value: "", identifier: "widgetSettings") {
+                        HourPage {
                             Text("ホーム画面を長押しして「ウィジェットを追加」を開き、hourを選びます。")
                             Text("今日の予定・予定と記念日・次の予定・記念日カウントダウン・memoryの写真・memoryの写真とメモから選べます。")
                         }.navigationTitle("ウィジェット")
-                    }.accessibilityIdentifier("widgetSettings")
-                    NavigationLink {
-                        ThemeSettingsView(selection: $themeIndex)
-                    } label: {
-                        LabeledContent("カラーテーマ") {
-                            HStack(spacing: 6) {
-                                Circle().fill(theme.green).frame(width: 12, height: 12).accessibilityHidden(true)
-                                Text(themeName)
-                            }
-                        }
-                    }.accessibilityIdentifier("themeSetting")
-                    Toggle("ダークモード", isOn: $dark).accessibilityIdentifier("darkMode")
-                }.listRowBackground(theme.white)
-                Section("memory") {
-                    Picker("表示レイアウト", selection: $memoryLayout) {
-                        Text("写真と日記（標準）").tag("diary")
-                        Text("左右交互").tag("alternate")
-                        Text("コンパクト一覧").tag("compact")
-                    }.accessibilityIdentifier("memoryLayout")
-                    NavigationLink("バックアップと復元") { BackupSettingsView() }
-                        .accessibilityIdentifier("backupSettings")
-                }.listRowBackground(theme.white)
-                Section("カレンダー") {
-                    NavigationLink { MilestoneSettingsView() } label: {
-                        LabeledContent("記念日・誕生日", value: "\(Milestone.decode(milestones).count)件")
                     }
-                    Toggle(isOn: $holidayTheme) {
-                        VStack(alignment: .leading) {
-                            Text("休日の色")
-                            Text(holidayTheme ? "テーマカラー" : "土曜は青・日祝は赤")
-                                .font(typography.font(.caption)).foregroundStyle(theme.muted)
-                            Text("祝日は2026〜2050年を表示します。正式発表前の日付には見込みを含みます。")
-                                .font(typography.font(.caption)).foregroundStyle(theme.muted)
-                        }
+                }
+                Section("予定と記録") {
+                    row("タグ", icon: "tag", value: "\(EventTag.decode(tags).filter { !$0.name.isEmpty }.count)件", identifier: "tagSettings") { TagSettingsView() }
+                    row("記念日・誕生日", icon: "gift", value: "\(Milestone.decode(milestones).count)件", identifier: "milestoneSettings") { MilestoneSettingsView() }
+                    row("memoryの表示", icon: "photo", value: memoryLayout == "compact" ? "一覧" : memoryLayout == "alternate" ? "左右交互" : "日記", identifier: "memoryLayoutSettings") {
+                        List {
+                            Picker("表示レイアウト", selection: $memoryLayout) {
+                                Text("写真と日記（標準）").tag("diary")
+                                Text("左右交互").tag("alternate")
+                                Text("コンパクト一覧").tag("compact")
+                            }.pickerStyle(.inline).accessibilityIdentifier("memoryLayout")
+                        }.listStyle(.plain).navigationTitle("memoryの表示")
                     }
-                    NavigationLink { TagSettingsView() } label: {
-                        LabeledContent("タグ", value: "\(tagCount)件")
-                    }.accessibilityIdentifier("tagSettings")
-                    NavigationLink("通知") {
-                        Form {
-                            Toggle("通知を受け取る", isOn: $notificationsEnabled)
-                            Text("アプリ全体の通知をまとめて設定します。通知配信は準備中です。")
-                        }.navigationTitle("通知")
-                    }
-                    plannedSetting("外部カレンダー連携", detail: "選んだ外部カレンダーの予定を取り込みます。")
-                }.listRowBackground(theme.white)
-                Section("グループ") {
-                    DisclosureGroup {
-                        TextField("グループ名", text: $groupName).accessibilityIdentifier("groupName")
-                            .onChange(of: groupName) { _, value in if value.count > 40 { groupName = String(value.prefix(40)) } }
-                        TextField("自分の名前", text: $memberName)
-                            .onChange(of: memberName) { _, value in if value.count > 24 { memberName = String(value.prefix(24)) } }
-                    } label: {
-                        LabeledContent("グループ管理", value: groupName.isEmpty ? "わたしたち" : groupName)
-                    }
-                    plannedSetting("アカウント", detail: "アカウントを作って、別の端末でも同じアカウントで使えます。")
-                    plannedSetting("招待", detail: "招待リンクから相手がグループに参加できます。")
-                    plannedSetting("端末間同期", detail: "予定とmemoryをグループのメンバーや別の端末と同期します。")
-                }.listRowBackground(theme.white)
-                Section("サポート・アプリ情報") {
-                    NavigationLink("ご意見・ご要望") {
-                        Form {
-                            Text("端末・OS・発生した画面・操作手順をご記入ください。")
-                            Link("メールを作成", destination: URL(string: "mailto:hamaya.ara@gmail.com?subject=hour%20iOS")!)
-                            Text("メールアプリで内容を確認してから送信できます。")
-                        }.navigationTitle("ご意見・ご要望")
-                    }
-                    NavigationLink("保存データについて") {
-                        Form {
-                            Text("予定・メモ・写真はこのアプリ内、表示設定はこの端末内に保存されます。アプリを削除するとアプリ内のデータは失われます。予定・メモ・写真は「バックアップと復元」からファイルに保存できます。")
-                            Text("写真選択では選んだ画像をアプリ内にコピーします。元の写真は変更しません。")
-                            Text("予定の場所を検索すると、入力した検索語がAppleの地図サービスに送信されます。")
-                            Text("地図で開くと、選んだ地図サービスに場所の情報が送信されます。")
-                        }.navigationTitle("保存データについて")
-                    }
-                    NavigationLink("利用規約・プライバシー・販売情報") {
-                        Form {
-                            Text("iOS版の正式文書は整備予定です。Web版の規約案は無料Web版を対象としており、そのままiOS版へ適用するものではありません。")
-                            Text("この試作版にはアカウント登録・課金・端末間同期はありません。")
-                        }.navigationTitle("アプリ情報")
-                    }
+                    row("通知", icon: "bell", value: "", identifier: "notificationSettings") { NotificationSettingsView() }
+                }
+                Section("データと連携") {
+                    row("バックアップと復元", icon: "arrow.up.doc", value: "", identifier: "backupSettings") { BackupSettingsView() }
+                    row("連携サービス", icon: "link", value: "対応予定", identifier: "integrationSettings") { IntegrationSettingsView() }
+                }
+                Section {
+                    row("このアプリについて", icon: "info.circle", value: "", identifier: "aboutSettings") { AboutSettingsView() }
                     Text("hour \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                         .font(typography.font(.caption)).foregroundStyle(theme.muted)
-                }.listRowBackground(theme.white)
+                }
             }
-            .scrollContentBackground(.hidden).background(theme.paper).foregroundStyle(theme.ink)
+            .listStyle(.plain).scrollContentBackground(.hidden).background(theme.paper).foregroundStyle(theme.ink)
             .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)
             .toolbar { if presented { ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } } } }
-        }
-        .onAppear { icon = HourAppIcon.allCases.first { $0.systemName == UIApplication.shared.alternateIconName } ?? .standard }
+        }.hourAppearance()
     }
+    private func row<Destination: View>(_ title: String, icon: String, value: String, identifier: String,
+                                        @ViewBuilder destination: () -> Destination) -> some View {
+        NavigationLink(destination: destination()) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).frame(width: 24).foregroundStyle(theme.ink)
+                Text(title)
+                Spacer(minLength: 4)
+                if !value.isEmpty { Text(value).font(typography.font(.subheadline)).foregroundStyle(theme.muted) }
+            }.frame(minHeight: 44)
+        }.listRowBackground(theme.paper).accessibilityIdentifier(identifier)
+    }
+}
 
-    private func plannedSetting(_ title: String, detail: String) -> some View {
+private struct CalendarSettingsView: View {
+    @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
+    var body: some View {
+        List {
+            LabeledContent("週の始まり", value: "月曜日")
+            Toggle("休日にテーマカラーを使う", isOn: $holidayTheme)
+            Text("通常は土曜を青、日曜・祝日を赤で表示します。")
+                .font(.footnote).foregroundStyle(.secondary)
+            DisclosureGroup("祝日の表示について") {
+                Text("2026〜2050年を表示します。正式発表前の日付には見込みを含みます。")
+            }
+        }.listStyle(.plain).navigationTitle("カレンダー表示")
+    }
+}
+private struct NotificationSettingsView: View {
+    @AppStorage("hour.notificationsEnabled", store: HourPreferences.defaults) private var enabled = false
+    var body: some View {
+        List {
+            Toggle("通知を受け取る", isOn: $enabled)
+            Text("アプリ全体の通知をまとめて設定します。通知配信は準備中です。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }.listStyle(.plain).navigationTitle("通知")
+    }
+}
+private struct IntegrationSettingsView: View {
+    var body: some View {
+        List {
+            planned("アカウント", "別の端末でも同じアカウントで使えるようにします。")
+            planned("招待", "招待リンクから相手が参加できます。")
+            planned("端末間同期", "Wish・予定・memoryを相手や別の端末と共有します。")
+            planned("外部カレンダー連携", "Appleカレンダー・Googleカレンダーとの連携を準備します。")
+        }.listStyle(.plain).navigationTitle("連携サービス")
+    }
+    private func planned(_ title: String, _ detail: String) -> some View {
         NavigationLink {
-            Form {
-                Section("対応予定") { Text(detail) }
-            }.navigationTitle(title)
-        } label: {
-            LabeledContent(title, value: "対応予定")
-        }.accessibilityIdentifier("planned-\(title)")
+            HourPage { Text("対応予定").font(.headline); Text(detail) }.navigationTitle(title)
+        } label: { LabeledContent(title, value: "対応予定") }.accessibilityIdentifier("planned-" + title)
+    }
+}
+private struct AboutSettingsView: View {
+    @AppStorage("hour.groupName", store: HourPreferences.defaults) private var groupName = "わたしたち"
+    @AppStorage("hour.memberName", store: HourPreferences.defaults) private var memberName = "自分"
+    var body: some View {
+        List {
+            NavigationLink("プロフィール") {
+                List {
+                    TextField("グループ名", text: $groupName).accessibilityIdentifier("groupName")
+                        .onChange(of: groupName) { _, value in if value.count > 40 { groupName = String(value.prefix(40)) } }
+                    TextField("自分の名前", text: $memberName)
+                        .onChange(of: memberName) { _, value in if value.count > 24 { memberName = String(value.prefix(24)) } }
+                }.listStyle(.plain).navigationTitle("プロフィール")
+            }
+            NavigationLink("ご意見・ご要望") {
+                HourPage {
+                    Text("端末・OS・発生した画面・操作手順をご記入ください。")
+                    Link("メールを作成", destination: URL(string: "mailto:hamaya.ara@gmail.com?subject=hour%20iOS")!)
+                    Text("メールアプリで内容を確認してから送信できます。")
+                }.navigationTitle("ご意見・ご要望")
+            }
+            NavigationLink("保存データについて") {
+                HourPage {
+                    Text("予定・メモ・写真はアプリ内、表示設定はこの端末内に保存されます。アプリを削除するとデータは失われます。「バックアップと復元」からファイルに保存できます。")
+                    Text("写真は選択した画像をコピーして保存し、元の写真は変更しません。")
+                    Text("場所検索では検索語をAppleの地図サービスへ送信します。「現在地から探す」を選ぶと、許可後に現在地を検索の基準として使用します。現在地は保存しません。")
+                    Text("地図で開くと、選んだ地図サービスへ場所の情報が送信されます。")
+                }.navigationTitle("保存データについて")
+            }
+            NavigationLink("利用規約・プライバシー・販売情報") {
+                HourPage {
+                    Text("iOS版の正式文書は整備予定です。Web版の規約案をそのままiOS版へ適用するものではありません。")
+                    Text("この試作版にはアカウント登録・課金・端末間同期はありません。")
+                }.navigationTitle("アプリ情報")
+            }
+        }.listStyle(.plain).navigationTitle("このアプリについて")
     }
 }
 
@@ -164,7 +155,7 @@ private struct BackupSettingsView: View {
     @State private var resultMessage = ""
 
     var body: some View {
-        Form {
+        List {
             Section {
                 Button("バックアップを書き出す") {
                     do {
@@ -183,7 +174,7 @@ private struct BackupSettingsView: View {
             }
         }
         .scrollContentBackground(.hidden).background(theme.paper)
-        .navigationTitle("バックアップと復元").navigationBarTitleDisplayMode(.inline)
+        .listStyle(.plain).navigationTitle("バックアップと復元").navigationBarTitleDisplayMode(.inline)
         .fileExporter(isPresented: $showingExporter, document: exportDocument, contentType: .binaryPropertyList,
                       defaultFilename: "hour-backup") { result in
             exportDocument = nil
@@ -229,44 +220,68 @@ private struct BackupDocument: FileDocument {
 }
 
 struct TagSettingsView: View {
+    @Environment(\.hourPalette) private var theme
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @AppStorage("hour.nextTagID", store: HourPreferences.defaults) private var nextID = 12
     @State private var tags = EventTag.defaults
+    @State private var visibleIDs: [Int] = []
     @State private var newName = ""
+    @State private var editingColor: ColorTarget?
+    private struct ColorTarget: Identifiable { let id: Int }
     var body: some View {
-        Form {
-            Section {
-                Text("WishとCalendarで同じタグを使います。色はタグ名の右から変更できます。")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            ForEach($tags) { $tag in
+        List {
+            ForEach(visibleIDs, id: \.self) { id in
                 HStack(spacing: 12) {
-                    TextField("タグ名", text: $tag.name)
-                    ColorPicker("タグの色", selection: Binding(get: { tag.color }, set: { tag.setColor($0) }), supportsOpacity: false)
-                        .labelsHidden().accessibilityLabel("\(tag.name.isEmpty ? "タグ" : tag.name)の色")
-                        .accessibilityIdentifier("tagColor-\(tag.id)")
-                }
-            }.onDelete { tags.remove(atOffsets: $0) }
-                .onMove { tags.move(fromOffsets: $0, toOffset: $1) }
+                    TextField("タグ名", text: Binding(get: { tags.first { $0.id == id }?.name ?? "" }, set: { value in
+                        if let index = tags.firstIndex(where: { $0.id == id }) { tags[index].name = String(value.prefix(40)) }
+                    }))
+                    Button { editingColor = ColorTarget(id: id) } label: {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(tags.first(where: { $0.id == id })?.color ?? theme.green)
+                            .frame(width: 28, height: 28).frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("タグの色")
+                        .accessibilityIdentifier("tagColor-\(id)")
+                        .accessibilityValue(String(format: "%06X", tags.first { $0.id == id }?.hex ?? 0))
+                }.frame(minHeight: 44).listRowBackground(theme.paper)
+            }
+            .onDelete { offsets in
+                let deleted = offsets.map { visibleIDs[$0] }
+                tags.removeAll { deleted.contains($0.id) }; visibleIDs.remove(atOffsets: offsets)
+            }
+            .onMove { offsets, destination in
+                visibleIDs.move(fromOffsets: offsets, toOffset: destination)
+                let hidden = tags.filter { !visibleIDs.contains($0.id) }
+                tags = visibleIDs.compactMap { id in tags.first { $0.id == id } } + hidden
+            }
             Section("タグを追加") {
                 TextField("新しいタグ名", text: $newName).accessibilityIdentifier("newTagName")
                 Button("タグを追加") {
                     let name = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
                     let id = max(nextID, (tags.map(\.id).max() ?? -1) + 1)
-                    tags.append(EventTag(id: id, name: name, hex: EventTag.defaults[id % EventTag.defaults.count].hex))
-                    nextID = id + 1
-                    newName = ""
+                    tags.append(EventTag(id: id, name: name, hex: HourColorPalette.swatches[id % 16].hex))
+                    visibleIDs.append(id); nextID = id + 1; newName = ""
                 }.disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-        }.navigationTitle("タグ")
-            .toolbar { EditButton() }
-            .onAppear {
-                tags = EventTag.decode(tagsJSON)
-                nextID = max(nextID, (tags.map(\.id).max() ?? -1) + 1)
-            }
-            .onChange(of: tags) { _, value in tagsJSON = EventTag.encode(value.map { tag in
-                var result = tag; result.name = String(tag.name.prefix(40)); result.emoji = String(tag.emoji.prefix(1)); return result
-            }) }
+        }
+        .listStyle(.plain).scrollContentBackground(.hidden).background(theme.paper)
+        .navigationTitle("タグ").navigationBarTitleDisplayMode(.inline)
+        .toolbar { EditButton() }
+        .onAppear {
+            tags = EventTag.decode(tagsJSON)
+            if visibleIDs.isEmpty { visibleIDs = tags.filter { !$0.name.isEmpty }.map(\.id) }
+            nextID = max(nextID, (tags.map(\.id).max() ?? -1) + 1)
+        }
+        .onChange(of: tags) { _, value in tagsJSON = EventTag.encode(value) }
+        .sheet(item: $editingColor) { target in
+            NavigationStack {
+                HourColorPickerView(title: "タグの色", selection: Binding(get: {
+                    tags.first { $0.id == target.id }?.hex ?? 0x4e6184
+                }, set: { value in
+                    if let index = tags.firstIndex(where: { $0.id == target.id }) { tags[index].hex = value }
+                }), tagName: tags.first { $0.id == target.id }?.name ?? "タグ")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { editingColor = nil } } }
+            }.hourAppearance()
+        }
     }
 }
 
@@ -312,7 +327,7 @@ struct MilestoneEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Section {
                     TextField("名前", text: $item.title).accessibilityIdentifier("milestoneTitle")
                     Picker("種類", selection: $item.birthday) { Text("記念日").tag(false); Text("誕生日").tag(true) }
@@ -337,6 +352,7 @@ struct MilestoneEditorView: View {
                     Text(item.caption(on: preview, calendar: calendar)).font(.headline)
                 }
             }
+            .listStyle(.plain).scrollContentBackground(.hidden)
             .navigationTitle("記念日・誕生日を編集").navigationBarTitleDisplayMode(.inline)
             .onAppear { if item.frequency == nil { item.frequency = .yearly } }
             .toolbar {
@@ -350,7 +366,7 @@ struct MilestoneEditorView: View {
                     }.disabled(item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.title.count > 100)
                 }
             }
-        }
+        }.hourAppearance()
     }
 
     private var previewDate: Date {

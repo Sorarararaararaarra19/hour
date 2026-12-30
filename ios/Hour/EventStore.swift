@@ -43,6 +43,7 @@ final class EventStore: ObservableObject {
                     sample.events.append(HourEvent(title: "架空の連日旅行", start: start, end: end, allDay: true))
                     let overlap = calendar.date(byAdding: .day, value: 3, to: today)!
                     sample.events.append(HourEvent(title: "架空の連日合宿", start: today, end: overlap, allDay: true))
+                    sample.events.append(HourEvent(title: "架空の連日展示", start: today, end: overlap, allDay: true))
                 }
                 #endif
                 library = try storage.seed(sample, photo: jpeg)
@@ -132,7 +133,7 @@ final class EventStore: ObservableObject {
             }
     }
 
-    func updateWidgetSnapshot(themeIndex: Int, dark: Bool, milestones: [Milestone]) {
+    func updateWidgetSnapshot(themeIndex: Int, dark: Bool, milestones: [Milestone], accentHex: UInt32? = nil) {
         #if DEBUG
         if ProcessInfo.processInfo.environment["HOUR_UI_TESTING"] == "1" { return }
         #endif
@@ -151,7 +152,7 @@ final class EventStore: ObservableObject {
                                   thumbnail: photoURL(for: entry).flatMap(widgetThumbnail(from:)))
         }
         let snapshot = WidgetSnapshot(themeIndex: themeIndex, dark: dark, events: items,
-                                      milestones: milestones, memory: latest)
+                                      milestones: milestones, memory: latest, accentHex: accentHex)
         if let existing = try? Data(contentsOf: url),
            (try? JSONDecoder().decode(WidgetSnapshot.self, from: existing)) == snapshot { return }
         do {

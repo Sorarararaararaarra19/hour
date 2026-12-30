@@ -13,6 +13,7 @@ struct WidgetSnapshot: Codable, Equatable {
     let events: [HourEvent]
     let milestones: [Milestone]
     let memory: Memory?
+    var accentHex: UInt32? = nil
 
     func events(on day: Date, calendar: Calendar) -> [HourEvent] {
         events.compactMap { $0.occurrence(on: day, calendar: calendar) }.sorted {

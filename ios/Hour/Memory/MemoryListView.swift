@@ -27,16 +27,19 @@ struct MemoryListView: View {
     var body: some View {
         NavigationStack(path: $navigationPath) {
             VStack(spacing: 0) {
-                GroupHeader(addTitle: "記録を追加", addIdentifier: "addMemory", isAddEnabled: store.loadError == nil) { showingEditor = true }
+                HStack {
+                    Button { pickerDate = dateFilter ?? Date(); showingDatePicker = true } label: {
+                        HStack(spacing: 8) {
+                            Text((dateFilter ?? Date()).formatted(.dateTime.year().month()))
+                                .font(typography.font(.title2).weight(.semibold))
+                            Image(systemName: "chevron.down").font(.caption)
+                        }.frame(minHeight: 44)
+                    }.buttonStyle(.plain).accessibilityIdentifier("memoryDateFilter")
+                    Spacer(minLength: 0)
+                    GroupHeader().frame(width: 44)
+                }.padding(.horizontal, 20).padding(.vertical, 6)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 24) {
-                        Button { pickerDate = dateFilter ?? Date(); showingDatePicker = true } label: {
-                            HStack {
-                                Text((dateFilter ?? Date()).formatted(.dateTime.year().month()))
-                                Image(systemName: "chevron.down").font(.caption)
-                            }.frame(minHeight: 32)
-                        }
-                            .buttonStyle(.bordered).accessibilityIdentifier("memoryDateFilter")
                         if let dateFilter {
                             Text(dateFilter.formatted(date: .abbreviated, time: .omitted) + " 以前")
                                 .font(typography.font(.caption)).foregroundStyle(theme.muted)
@@ -54,6 +57,9 @@ struct MemoryListView: View {
                         }
                     }.padding(16).frame(maxWidth: 700).frame(maxWidth: .infinity)
                 }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HourAddButton(title: "記録を追加", identifier: "addMemory", enabled: store.loadError == nil) { showingEditor = true }
             }
             .foregroundStyle(theme.ink).background(theme.paper)
             .toolbar(.hidden, for: .navigationBar)
@@ -90,11 +96,10 @@ struct MemoryListView: View {
         } else if layout == "diary" || typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 12) {
                 if entry.photoFilename != nil { photo(entry) }
-                caption(entry, compact: false).padding(.horizontal, 16).padding(.bottom, 16)
+                caption(entry, compact: false)
             }
-            .background(theme.white, in: RoundedRectangle(cornerRadius: 8))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line.opacity(0.7)) }
+            .padding(.bottom, 16)
+            .overlay(alignment: .bottom) { HourRule() }
         } else {
             HStack(alignment: .top, spacing: 16) {
                 if !photoRight, entry.photoFilename != nil { photo(entry).frame(maxWidth: .infinity) }
@@ -124,16 +129,9 @@ struct MemoryListView: View {
     private func caption(_ entry: MemoryEntry, compact: Bool) -> some View {
         NavigationLink(value: entry.id) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(entry.date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits)))
-                    .font(typography.font(.caption)).foregroundStyle(theme.green)
                 Text(entry.note.isEmpty ? "写真の記録" : entry.note)
                     .font(typography.font(.body)).lineLimit(compact ? 2 : nil).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    Text(String((memberName.isEmpty ? "自分" : memberName).prefix(1)))
-                        .padding(4).background(theme.wash, in: Circle()).accessibilityHidden(true)
-                    Text(memberName.isEmpty ? "自分" : memberName)
-                }
-                .font(typography.font(.caption)).foregroundStyle(theme.muted)
+
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -176,7 +174,7 @@ private struct MemoryDatePicker: View {
                             .accessibilityLabel("次の月")
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 4) {
-                        ForEach(["日", "月", "火", "水", "木", "金", "土"], id: \.self) {
+                        ForEach(["月", "火", "水", "木", "金", "土", "日"], id: \.self) {
                             Text($0).font(typography.font(.caption)).lineLimit(1).minimumScaleFactor(0.5)
                         }
                         ForEach(MonthCalendar.days(in: month, calendar: calendar), id: \.self) { dateCell($0) }

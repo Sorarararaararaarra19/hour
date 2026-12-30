@@ -15,8 +15,9 @@ enum HourPreferences {
 
 struct HourPalette {
     var index = 0
+    var customHex: UInt32? = nil
     static let themes: [(String, UInt32, UInt32)] = [
-        ("hourネイビー", 0x4e6184, 0xb4c5e6), ("ローズ", 0xa03458, 0xf3a2bf),
+        ("ネイビー", 0x4e6184, 0xb4c5e6), ("ローズ", 0xa03458, 0xf3a2bf),
         ("ブルー", 0x245c97, 0x9ac8ff), ("オレンジ", 0x9a4819, 0xffba8a),
         ("パープル", 0x684098, 0xd7b5ff), ("マスタード", 0x775910, 0xead080),
         ("ティール", 0x176c62, 0x92e0d2), ("ブラウン", 0x754c36, 0xdfb49d),
@@ -28,12 +29,13 @@ struct HourPalette {
         Color(UIColor { traits in UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light) })
     }
     // Porcelain surfaces and navy ink from the approved iPhone mockup.
-    var paper: Color { adaptive(0xf5f6f8, 0x151c2a) }
+    var paper: Color { adaptive(0xfafaf8, 0x151c2a) }
     var white: Color { adaptive(0xffffff, 0x202b3e) }
     var ink: Color { adaptive(0x202d46, 0xeaf0fa) }
     var muted: Color { adaptive(0x5d6b81, 0xb5c1d5) }
     var line: Color { adaptive(0xdce2ec, 0x3d4b63) }
     var green: Color {
+        if let customHex { return Color(UIColor(hex: customHex)) }
         let theme = Self.themes.indices.contains(index) ? Self.themes[index] : Self.themes[0]
         return adaptive(theme.1, theme.2)
     }
@@ -41,7 +43,11 @@ struct HourPalette {
     var rust: Color { adaptive(0x9b4c38, 0xf0a28d) }
     var member: Color { green }
     var blue: Color { adaptive(0x54748b, 0x9ac8ff) }
-    var buttonText: Color { adaptive(0xffffff, 0x172238) }
+    var buttonText: Color {
+        if let customHex { return HourColorPalette.usesDarkText(on: customHex) ? .black : .white }
+        return adaptive(0xffffff, 0x172238)
+    }
+    var accentHex: UInt32 { customHex ?? Self.themes[Self.themes.indices.contains(index) ? index : 0].1 }
 }
 
 extension UIColor {
@@ -76,15 +82,21 @@ struct HourTypography {
         WebFont(id: "ShipporiMincho", name: "Shippori Mincho"),
         WebFont(id: "KaiseiDecol", name: "Kaisei Decol")
     ]
-    static let systemNames = ["標準", "丸ゴシック", "明朝", "等幅"]
+    static let systemNames = ["標準", "丸ゴシック", "明朝"]
 
     let id: String
-    var label: String { Self.webFonts.first { $0.id == id }?.name ?? (Self.systemNames.contains(id) ? id : "標準") }
-    var systemDesign: Font.Design {
+    var label: String { resolvedID }
+    var resolvedID: String {
         switch id {
+        case "丸ゴシック", "MPLUSRounded1c", "ZenMaruGothic", "KosugiMaru": "丸ゴシック"
+        case "明朝", "NotoSerifJP", "ShipporiMincho", "KaiseiDecol": "明朝"
+        default: "標準"
+        }
+    }
+    var systemDesign: Font.Design {
+        switch resolvedID {
         case "丸ゴシック": .rounded
         case "明朝": .serif
-        case "等幅": .monospaced
         default: .default
         }
     }
@@ -107,28 +119,14 @@ struct HourTypography {
     }
 
     func font(_ style: Font.TextStyle) -> Font {
-        guard let postScriptName else { return .system(style, design: systemDesign) }
-        let size: CGFloat
-        switch style {
-        case .title2: size = 22
-        case .headline: return .custom(postScriptName, size: 17, relativeTo: style).weight(.semibold)
-        case .subheadline: size = 15
-        case .caption: size = 12
-        case .caption2: size = 11
-        default: size = 17
-        }
-        return .custom(postScriptName, size: size, relativeTo: style)
+        .system(style, design: systemDesign)
     }
 
     func noteFont(compatibleWith traits: UITraitCollection) -> UIFont {
-        if let postScriptName, let font = UIFont(name: postScriptName, size: 17) {
-            return UIFontMetrics(forTextStyle: .body).scaledFont(for: font, compatibleWith: traits)
-        }
         let design: UIFontDescriptor.SystemDesign
-        switch id {
+        switch resolvedID {
         case "丸ゴシック": design = .rounded
         case "明朝": design = .serif
-        case "等幅": design = .monospaced
         default: design = .default
         }
         let base = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
@@ -166,25 +164,43 @@ struct HourTagLabel: View {
 }
 
 struct HourTagPicker: View {
+    @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @Binding var selection: Int
     var identifier: String
+    private var tags: [EventTag] { EventTag.decode(tagsJSON).filter { !$0.name.isEmpty || $0.id == selection } }
     var body: some View {
-        Picker("タグ", selection: $selection) {
-            Text("なし").tag(-1)
-            ForEach(EventTag.decode(tagsJSON).filter { !$0.name.isEmpty || $0.id == selection }) { tag in
-                Label {
-                    Text(tag.label.isEmpty ? "タグ \(tag.id + 1)" : tag.label)
-                } icon: {
-                    Image(systemName: "circle.fill").foregroundStyle(tag.color)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("タグ").font(typography.font(.caption)).foregroundStyle(theme.muted)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    choice(nil)
+                    ForEach(tags) { choice($0) }
+                    if selection >= 0, !tags.contains(where: { $0.id == selection }) {
+                        Text("削除されたタグ").foregroundStyle(theme.muted).font(typography.font(.caption))
+                    }
                 }
-                .accessibilityLabel(tag.label.isEmpty ? "タグ \(tag.id + 1)" : tag.label)
-                .tag(tag.id)
+            }.accessibilityIdentifier(identifier)
+        }
+    }
+    private func choice(_ tag: EventTag?) -> some View {
+        let id = tag?.id ?? -1
+        return Button { selection = id } label: {
+            HStack(spacing: 6) {
+                if let tag { RoundedRectangle(cornerRadius: 3).fill(tag.color).frame(width: 12, height: 12) }
+                Text(tag.map { $0.label.isEmpty ? "タグ \($0.id + 1)" : $0.label } ?? "なし")
             }
-            if selection >= 0, !EventTag.decode(tagsJSON).contains(where: { $0.id == selection }) {
-                Text("削除されたタグ").tag(selection)
+            .font(typography.font(.subheadline).weight(selection == id ? .semibold : .regular))
+            .foregroundStyle(theme.ink).frame(minHeight: 44)
+            .background(theme.paper).contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(selection == id ? theme.green : .clear).frame(height: 2).allowsHitTesting(false)
             }
-        }.accessibilityIdentifier(identifier)
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier(identifier + "-" + String(id))
+            .accessibilityLabel(tag?.label ?? "なし")
+            .accessibilityAddTraits(selection == id ? [.isSelected] : [])
     }
 }
 
@@ -197,8 +213,9 @@ struct HourPlaceField: View {
     let onSearch: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                TextField("場所", text: Binding(get: { name }, set: { value in
+            HStack(spacing: 10) {
+                Image(systemName: "mappin.and.ellipse").frame(width: 22).foregroundStyle(theme.muted)
+                TextField("場所を追加", text: Binding(get: { name }, set: { value in
                     if name != value { location = nil }
                     name = value
                 })).accessibilityIdentifier(fieldIdentifier)
@@ -230,5 +247,177 @@ struct HourPrimaryButton: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(theme.buttonText)
             .background(theme.green.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+struct HourRule: View {
+    @Environment(\.hourPalette) private var theme
+    var body: some View { Rectangle().fill(theme.line).frame(height: 0.5).accessibilityHidden(true) }
+}
+
+struct HourSaveButtonStyle: ButtonStyle {
+    @Environment(\.hourPalette) private var theme
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(.subheadline).weight(.semibold))
+            .padding(.horizontal, 14).frame(minHeight: 36)
+            .foregroundStyle(theme.buttonText)
+            .background(theme.green, in: RoundedRectangle(cornerRadius: 8))
+            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+    }
+}
+
+struct HourPage<Content: View>: View {
+    @Environment(\.hourPalette) private var theme
+    @ViewBuilder var content: Content
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) { content }
+                .padding(20).frame(maxWidth: 700).frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .accessibilityIdentifier("hourPageScroll")
+        .background(theme.paper).foregroundStyle(theme.ink)
+    }
+}
+
+struct HourAddButton: View {
+    @Environment(\.hourPalette) private var theme
+    let title: String
+    let identifier: String
+    var enabled = true
+    let action: () -> Void
+    var body: some View {
+        HStack {
+            Spacer()
+            Button(action: action) {
+                Image(systemName: "plus").font(.system(size: 26, weight: .medium))
+                    .frame(width: 56, height: 56)
+                    .foregroundStyle(theme.buttonText)
+                    .background(theme.green, in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.5)
+            .accessibilityLabel(title).accessibilityIdentifier(identifier)
+        }
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+        .background(theme.paper)
+    }
+}
+
+struct HourColorPickerView: View {
+    @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
+    @Environment(\.dismiss) private var dismiss
+    @Binding private var selection: UInt32
+    @State private var draft: UInt32
+    let title: String
+    var tagName: String?
+
+    init(title: String, selection: Binding<UInt32>, tagName: String? = nil) {
+        self.title = title; self.tagName = tagName
+        _selection = selection; _draft = State(initialValue: selection.wrappedValue)
+    }
+    var body: some View {
+        HourPage {
+            Text("プレビュー").font(typography.font(.caption)).foregroundStyle(theme.muted)
+            let preview = HourPalette(customHex: draft)
+            if let tagName {
+                HourTagLabel(tag: EventTag(id: 0, name: tagName, hex: draft))
+                    .font(typography.font(.headline))
+                Text("ランチ").padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(preview.green.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+            } else {
+                HStack(spacing: 12) {
+                    Text("30").font(typography.font(.body)).frame(width: 36, height: 36)
+                        .foregroundStyle(preview.buttonText).background(preview.green, in: Circle())
+                    Text("11:00 ランチ").font(typography.font(.subheadline))
+                    Spacer(minLength: 0)
+                    Text("保存").font(typography.font(.subheadline).weight(.semibold)).padding(10)
+                        .foregroundStyle(preview.buttonText).background(preview.green, in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            HourRule()
+            Text("色を選ぶ").font(typography.font(.headline))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
+                ForEach(HourColorPalette.swatches) { swatch in
+                    Button { draft = swatch.hex } label: {
+                        RoundedRectangle(cornerRadius: 8).fill(Color(UIColor(hex: swatch.hex)))
+                            .frame(minHeight: 60)
+                            .overlay {
+                                if draft == swatch.hex {
+                                    Image(systemName: "checkmark").font(.system(size: 24, weight: .semibold))
+                                        .foregroundStyle(HourColorPalette.usesDarkText(on: swatch.hex) ? Color.black : .white)
+                                }
+                            }
+                            .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.ink, lineWidth: draft == swatch.hex ? 2 : 0) }
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel(swatch.name)
+                        .accessibilityIdentifier("palette-" + String(format: "%06X", swatch.hex))
+                        .accessibilityAddTraits(draft == swatch.hex ? [.isSelected] : [])
+                }
+            }
+        }
+        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .confirmationAction) {
+            Button("完了") { selection = draft; dismiss() }.accessibilityIdentifier("paletteComplete")
+        } }
+    }
+}
+
+/// Each presented navigation root observes preferences as well as the app root:
+/// changing appearance must update an already-open sheet and all of its children.
+private struct HourAppearanceModifier: ViewModifier {
+    @AppStorage("hour.dark", store: HourPreferences.defaults) private var legacyDark = false
+    @AppStorage("hour.appearance", store: HourPreferences.defaults) private var appearance = ""
+    private var scheme: ColorScheme? {
+        switch appearance {
+        case "system": nil
+        case "dark": .dark
+        case "light": .light
+        default: legacyDark ? .dark : .light
+        }
+    }
+    func body(content: Content) -> some View {
+        content.preferredColorScheme(scheme).transformEnvironment(\.colorScheme) { value in
+            if let scheme { value = scheme }
+        }
+    }
+}
+
+extension View {
+    func hourAppearance() -> some View { modifier(HourAppearanceModifier()) }
+    func hourTextSize() -> some View { modifier(HourTextSizeModifier()) }
+}
+
+private struct HourTextSizeModifier: ViewModifier {
+    @AppStorage("hour.textSizeAdjustment", store: HourPreferences.defaults) private var adjustment = 0
+    func body(content: Content) -> some View {
+        content.transformEnvironment(\.dynamicTypeSize) { size in
+            let values = DynamicTypeSize.allCases.sorted()
+            if let current = values.firstIndex(of: size) {
+                size = values[max(0, min(values.count - 1, current + max(-1, min(2, adjustment))))]
+            }
+        }
+    }
+}
+
+extension DynamicTypeSize {
+    var hourContentSize: UIContentSizeCategory {
+        switch self {
+        case .xSmall: .extraSmall
+        case .small: .small
+        case .medium: .medium
+        case .large: .large
+        case .xLarge: .extraLarge
+        case .xxLarge: .extraExtraLarge
+        case .xxxLarge: .extraExtraExtraLarge
+        case .accessibility1: .accessibilityMedium
+        case .accessibility2: .accessibilityLarge
+        case .accessibility3: .accessibilityExtraLarge
+        case .accessibility4: .accessibilityExtraExtraLarge
+        case .accessibility5: .accessibilityExtraExtraExtraLarge
+        default: .large
+        }
     }
 }

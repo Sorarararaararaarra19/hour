@@ -145,7 +145,7 @@ private struct HourWidgetContent: View {
     @Environment(\.widgetFamily) private var family
     let kind: WidgetKind
     let entry: HourWidgetEntry
-    private var palette: HourPalette { HourPalette(index: entry.snapshot?.themeIndex ?? 0) }
+    private var palette: HourPalette { HourPalette(index: entry.snapshot?.themeIndex ?? 0, customHex: entry.snapshot?.accentHex) }
     private var compact: Bool { family == .systemSmall }
     private var calendar: Calendar { MonthCalendar.gregorian() }
 
