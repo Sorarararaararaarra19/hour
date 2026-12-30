@@ -3,7 +3,7 @@ import UIKit
 import Vision
 
 final class HourUITests: XCTestCase {
-    func testWishPersistsAndCreatesLinkedEvent() {
+    func testAddWishThenCreateLinkedEvent() {
         executionTimeAllowance = 240
         let app = launch()
         app.buttons["tab-Wish"].tap()
@@ -27,7 +27,7 @@ final class HourUITests: XCTestCase {
         XCTAssertEqual(query.value as? String, "架空のカフェ")
         app.buttons["閉じる"].tap()
         app.buttons["saveWish"].tap()
-        let row = app.buttons["架空のWish確認"]
+        let row = app.buttons.containing(.staticText, identifier: "架空のWish確認").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         let wishImage = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         wishImage.name = "shared-tags-Wish"

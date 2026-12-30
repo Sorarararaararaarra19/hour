@@ -107,7 +107,7 @@ struct WishListView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore).accessibilityLabel(wish.title)
+            .accessibilityIdentifier("wishRow-" + wish.id.uuidString)
             HStack {
                 if let host = HourLink.url(wish.link)?.host {
                     Text(host).font(typography.font(.caption))
