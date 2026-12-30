@@ -13,19 +13,23 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView(selection: $tab) {
-            WishListView()
-                .tabItem { Label("Wish", systemImage: "star") }.tag(Tab.wish)
-                .toolbar(.hidden, for: .tabBar)
-            CalendarView(widgetRequest: widgetRequest)
-                .tabItem { Label("Calendar", systemImage: "calendar") }.tag(Tab.calendar)
-                .toolbar(.hidden, for: .tabBar)
-            MemoryListView(widgetRequest: widgetRequest)
-                .tabItem { Label("memory", systemImage: "photo") }.tag(Tab.memory)
-                .toolbar(.hidden, for: .tabBar)
-        }
-        .toolbar(.hidden, for: .tabBar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        // A real layout row, rather than a safe-area inset on UITabBarController,
+        // keeps every child page and its Add button above the custom tab bar.
+        VStack(spacing: 0) {
+            TabView(selection: $tab) {
+                WishListView()
+                    .tabItem { Label("Wish", systemImage: "star") }.tag(Tab.wish)
+                    .toolbar(.hidden, for: .tabBar)
+                CalendarView(widgetRequest: widgetRequest)
+                    .tabItem { Label("Calendar", systemImage: "calendar") }.tag(Tab.calendar)
+                    .toolbar(.hidden, for: .tabBar)
+                MemoryListView(widgetRequest: widgetRequest)
+                    .tabItem { Label("memory", systemImage: "photo") }.tag(Tab.memory)
+                    .toolbar(.hidden, for: .tabBar)
+            }
+            .toolbar(.hidden, for: .tabBar)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
             HStack(spacing: 12) {
                 ForEach(Tab.allCases, id: \.self) { item in
                     Button { tab = item } label: {
@@ -54,6 +58,7 @@ struct ContentView: View {
             .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 0.5).allowsHitTesting(false) }
             .accessibilityElement(children: .contain).accessibilityIdentifier("hourTabBar")
         }
+        .background(theme.paper)
         .onOpenURL { url in
             guard let route = WidgetRoute(url: url) else { return }
             if case .memory = route { tab = .memory }
