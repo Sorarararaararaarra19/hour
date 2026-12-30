@@ -316,14 +316,32 @@ final class HourUITests: XCTestCase {
     }
     private func setEditorTime(_ target: String, hour: Int, minute: Int, in app: XCUIApplication) {
         app.buttons["eventTime-" + target].tap()
-        let wheels = app.datePickers["eventTimePicker"].pickerWheels
-        XCTAssertTrue(wheels.element(boundBy: 0).waitForExistence(timeout: 10))
-        XCTAssertEqual(wheels.count, 2, "The Japanese time picker must expose hour and minute")
-        let h = wheels.element(boundBy: 0), m = wheels.element(boundBy: 1)
-        let hourSuffix = (h.value as? String ?? "").contains("時") ? "時" : ""
-        let minuteSuffix = (m.value as? String ?? "").contains("分") ? "分" : ""
-        h.adjust(toPickerWheelValue: "\(hour)" + hourSuffix)
-        m.adjust(toPickerWheelValue: String(format: "%02d", minute) + minuteSuffix)
+        let query = app.datePickers["eventTimePicker"].pickerWheels
+        XCTAssertTrue(query.element(boundBy: 0).waitForExistence(timeout: 10))
+        let wheels = query.allElementsBoundByIndex
+        XCTAssertTrue([2, 3].contains(wheels.count), "Expected a native 24-hour or 12-hour picker")
+        let period = wheels.firstIndex {
+            let value = ($0.value as? String ?? "").trimmingCharacters(in: .whitespaces)
+            return ["午前", "午後", "AM", "PM", "am", "pm"].contains(value)
+        }
+        let clock = wheels.enumerated().filter { $0.offset != period }.map { $0.element }
+        guard clock.count == 2 else { XCTFail("Could not identify the native hour and minute wheels"); return }
+        if let period {
+            let value = wheels[period].value as? String ?? ""
+            let label = value.contains("午") ? (hour < 12 ? "午前" : "午後") : (hour < 12 ? "AM" : "PM")
+            wheels[period].adjust(toPickerWheelValue: value == value.lowercased() ? label.lowercased() : label)
+        }
+        func setNumber(_ number: Int, on wheel: XCUIElement) {
+            let value = wheel.value as? String ?? ""
+            guard let range = value.range(of: "[0-9]+", options: .regularExpression) else {
+                XCTFail("The picker wheel did not expose a numeric value: \(value)"); return
+            }
+            let digits = value[range].count
+            let text = digits == 2 ? String(format: "%02d", number) : String(number)
+            wheel.adjust(toPickerWheelValue: value.replacingCharacters(in: range, with: text))
+        }
+        let displayedHour = period == nil ? hour : (hour % 12 == 0 ? 12 : hour % 12)
+        setNumber(displayedHour, on: clock[0]); setNumber(minute, on: clock[1])
         app.buttons["finishEventDate"].tap()
     }
     private func selectCalendarDay(_ day: Date, in app: XCUIApplication) {
