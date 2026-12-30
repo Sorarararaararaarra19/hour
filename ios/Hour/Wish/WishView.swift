@@ -47,8 +47,6 @@ struct WishListView: View {
                     }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 20)
                         .frame(maxWidth: 700).frame(maxWidth: .infinity)
                 }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
                 HourAddButton(title: "Wishを追加", identifier: "addWish", enabled: store.loadError == nil) { showingEditor = true }
             }
             .background(theme.paper).foregroundStyle(theme.ink)

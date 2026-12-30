@@ -57,8 +57,6 @@ struct MemoryListView: View {
                         }
                     }.padding(16).frame(maxWidth: 700).frame(maxWidth: .infinity)
                 }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
                 HourAddButton(title: "記録を追加", identifier: "addMemory", enabled: store.loadError == nil) { showingEditor = true }
             }
             .foregroundStyle(theme.ink).background(theme.paper)

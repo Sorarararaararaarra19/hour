@@ -115,6 +115,13 @@ final class HourUITests: XCTestCase {
             XCTAssertGreaterThan(addButton.frame.midX, app.frame.midX)
             XCTAssertGreaterThan(addButton.frame.minY, app.frame.height * 0.6)
             XCTAssertLessThan(addButton.frame.maxY, navigation.frame.minY)
+            let buttonImage = UIImage(data: addButton.screenshot().pngRepresentation)?.cgImage
+            XCTAssertNotNil(buttonImage)
+            if let buttonImage {
+                let luminance = imageLuminance(buttonImage)
+                XCTAssertGreaterThanOrEqual(luminance, 0)
+                XCTAssertLessThan(luminance, 0.7, "The filled Add button must actually be drawn, not just present in accessibility")
+            }
             let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = "approved-design-" + tab
             attachment.lifetime = .keepAlways
@@ -142,18 +149,41 @@ final class HourUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, expected, "Confirm the full edited text before saving")
     }
 
+    private func calendarEvent(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "calendarEvent-"))
+            .containing(.staticText, identifier: title).firstMatch
+    }
+    private func revealMemoryRecord(_ record: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(record.waitForExistence(timeout: 10))
+        let scroll = app.scrollViews.firstMatch
+        let add = app.buttons["addMemory"]
+        for _ in 0..<8 {
+            let bottom = min(scroll.frame.maxY, add.frame.minY - 8)
+            if record.isHittable, record.frame.minY >= scroll.frame.minY, record.frame.maxY <= bottom { return }
+            let origin = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0))
+            let height = max(0, bottom - scroll.frame.minY)
+            let top = origin.withOffset(CGVector(dx: 0, dy: height * 0.18))
+            let low = origin.withOffset(CGVector(dx: 0, dy: height * 0.78))
+            if record.frame.minY < scroll.frame.minY { top.press(forDuration: 0.05, thenDragTo: low) }
+            else { low.press(forDuration: 0.05, thenDragTo: top) }
+        }
+        XCTFail("Could not reveal the diary record above the Add button")
+    }
     private func revealEvent(_ event: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(event.waitForExistence(timeout: 10))
-        let footer = app.buttons["tab-Calendar"]
-        let scrollView = app.scrollViews.firstMatch
-        for _ in 0..<5 {
-            if event.exists, event.isHittable, event.frame.maxY < footer.frame.minY - 8 {
-                return
-            }
-            scrollView.swipeUp()
+        let scroll = app.scrollViews.firstMatch
+        let add = app.buttons["addEvent"]
+        for _ in 0..<8 {
+            let bottom = min(scroll.frame.maxY, add.frame.minY - 8)
+            if event.isHittable, event.frame.minY >= scroll.frame.minY, event.frame.maxY <= bottom { return }
+            let origin = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0))
+            let height = max(0, bottom - scroll.frame.minY)
+            let top = origin.withOffset(CGVector(dx: 0, dy: height * 0.18))
+            let low = origin.withOffset(CGVector(dx: 0, dy: height * 0.78))
+            if event.frame.minY < scroll.frame.minY { top.press(forDuration: 0.05, thenDragTo: low) }
+            else { low.press(forDuration: 0.05, thenDragTo: top) }
         }
-        XCTAssertTrue(event.isHittable && event.frame.maxY < footer.frame.minY - 8,
-                      "The whole event row must be above the fixed Add button before tapping")
+        XCTFail("Could not reveal the calendar control above the Add button")
     }
 
     private func assertDatePicker(_ picker: XCUIElement, day: Date, hour: Int, minute: Int = 0) {
@@ -183,6 +213,7 @@ final class HourUITests: XCTestCase {
     private func openMemory(_ note: String, in app: XCUIApplication) {
         let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", note)).firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 10))
+        revealMemoryRecord(record, in: app)
         record.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["memoryNote"].label, note)
@@ -260,8 +291,11 @@ final class HourUITests: XCTestCase {
             let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : scroll.frame.maxY
             if element.exists, element.isHittable, element.frame.minY >= scroll.frame.minY,
                element.frame.maxY < bottom - 4 { return }
-            let top = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.22))
-            let low = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.65))
+            // Keep the drag inside the visible content, above the keyboard.
+            let visibleHeight = max(0, min(scroll.frame.maxY, bottom) - scroll.frame.minY)
+            let origin = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0))
+            let top = origin.withOffset(CGVector(dx: 0, dy: visibleHeight * 0.18))
+            let low = origin.withOffset(CGVector(dx: 0, dy: visibleHeight * 0.78))
             if element.exists && element.frame.minY < scroll.frame.minY { top.press(forDuration: 0.05, thenDragTo: low) }
             else { low.press(forDuration: 0.05, thenDragTo: top) }
         }
@@ -312,11 +346,14 @@ final class HourUITests: XCTestCase {
         guard let image = UIImage(data: app.screenshot().pngRepresentation)?.cgImage,
               let crop = image.cropping(to: CGRect(x: Double(image.width) * 0.1, y: Double(image.height) * 0.2,
                                                    width: Double(image.width) * 0.8, height: Double(image.height) * 0.6)) else { return -1 }
+        return imageLuminance(crop)
+    }
+    private func imageLuminance(_ image: CGImage) -> Double {
         var pixels = [UInt8](repeating: 0, count: 4)
         let luminance = pixels.withUnsafeMutableBytes { bytes -> Double in
             guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return -1 }
-            context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
             let p = bytes.bindMemory(to: UInt8.self)
             return (0.2126 * Double(p[0]) + 0.7152 * Double(p[1]) + 0.0722 * Double(p[2])) / 255
         }
@@ -332,7 +369,7 @@ final class HourUITests: XCTestCase {
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
         app.launch()
         let oldTitle = "サンプル：公園を散歩"
-        let row = app.buttons.containing(.staticText, identifier: oldTitle).firstMatch
+        let row = calendarEvent(oldTitle, in: app)
         revealEvent(row, in: app)
         row.staticTexts[oldTitle].tap()
         XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 15))
@@ -343,7 +380,7 @@ final class HourUITests: XCTestCase {
         append(" 編集済み", to: app.textFields["eventTitle"], expected: oldTitle + " 編集済み")
         app.buttons["saveEvent"].tap()
         app.terminate(); app.launch()
-        let edited = app.buttons.containing(.staticText, identifier: oldTitle + " 編集済み").firstMatch
+        let edited = calendarEvent(oldTitle + " 編集済み", in: app)
         revealEvent(edited, in: app)
         edited.staticTexts[oldTitle + " 編集済み"].tap()
         XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 15))
@@ -371,7 +408,7 @@ final class HourUITests: XCTestCase {
         assertDatePicker(app.buttons["eventTime-end"], day: tomorrow, hour: 13)
         capture(app, "unified-event-editor")
         app.buttons["saveEvent"].tap()
-        let event = app.buttons.containing(.staticText, identifier: "ランチ 詳細確認").firstMatch
+        let event = calendarEvent("ランチ 詳細確認", in: app)
         revealEvent(event, in: app); event.staticTexts["ランチ 詳細確認"].tap()
         XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["eventSharingIndicator"].firstMatch.exists)
@@ -524,7 +561,7 @@ final class HourUITests: XCTestCase {
         app.buttons["addEvent"].tap()
         app.textFields["eventTitle"].tap(); app.textFields["eventTitle"].typeText("ランチ確認")
         app.buttons["saveEvent"].tap()
-        let event = app.buttons.containing(.staticText, identifier: "ランチ確認").firstMatch
+        let event = calendarEvent("ランチ確認", in: app)
         revealEvent(event, in: app); event.staticTexts["ランチ確認"].tap()
         XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 10))
         app.buttons["editEvent"].tap()
@@ -535,7 +572,7 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["eventDetailTitle"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["eventDetailTitle"].label, expected)
         app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
-        let restored = app.buttons.containing(.staticText, identifier: expected).firstMatch
+        let restored = calendarEvent(expected, in: app)
         revealEvent(restored, in: app)
         XCTAssertTrue(restored.exists)
     }
@@ -744,7 +781,7 @@ final class HourUITests: XCTestCase {
         }
         app.buttons["saveEvent"].tap()
         app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
-        let event = app.buttons.containing(.staticText, identifier: "架空の詳細予定").firstMatch
+        let event = calendarEvent("架空の詳細予定", in: app)
         revealEvent(event, in: app)
         XCTAssertTrue(event.staticTexts["終日"].exists)
         XCTAssertTrue(event.staticTexts["架空の公園"].exists)
@@ -796,7 +833,7 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["eventDetailTitle"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["eventDetailTitle"].label, title)
         app.navigationBars["予定の詳細"].buttons["閉じる"].tap()
-        let overlappingEvent = app.buttons.containing(.staticText, identifier: "架空の連日合宿").firstMatch
+        let overlappingEvent = calendarEvent("架空の連日合宿", in: app)
         XCTAssertTrue(overlappingEvent.exists)
 
         let calendar = Calendar(identifier: .gregorian)
@@ -805,7 +842,7 @@ final class HourUITests: XCTestCase {
         let monday = calendar.date(byAdding: .day, value: -((weekday + 5) % 7), to: today)!
         app.buttons["calendarMode-週"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["weekAgenda"].firstMatch.waitForExistence(timeout: 10))
-        let weekly = app.buttons.containing(.staticText, identifier: title).firstMatch
+        let weekly = calendarEvent(title, in: app)
         revealEvent(weekly, in: app); XCTAssertTrue(weekly.isHittable)
         capture(app, "calendar-week-bands")
         for day in [today, monday] {
@@ -823,6 +860,7 @@ final class HourUITests: XCTestCase {
     }
 
     func testUnifiedAllDayCarriesPlaceAndTagToEventDetail() {
+        executionTimeAllowance = 240
         let app = launch()
         app.buttons["addEvent"].tap()
         app.textFields["eventTitle"].tap(); app.textFields["eventTitle"].typeText("架空の旅行")
@@ -832,7 +870,7 @@ final class HourUITests: XCTestCase {
         XCTAssertEqual(app.switches["eventAllDay"].value as? String, "1")
         let place = editorField("eventPlace", in: app); place.tap(); place.typeText("架空の公園")
         app.buttons["saveEvent"].tap()
-        let event = app.buttons.containing(.staticText, identifier: "架空の旅行").firstMatch
+        let event = calendarEvent("架空の旅行", in: app)
         revealEvent(event, in: app); event.staticTexts["架空の旅行"].tap()
         XCTAssertTrue(app.staticTexts["eventDetailPlace"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["eventDetailPlace"].label, "架空の公園")

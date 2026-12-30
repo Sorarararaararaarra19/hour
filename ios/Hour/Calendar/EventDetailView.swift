@@ -40,7 +40,7 @@ struct EventDetailView: View {
                     }
                     Text(dateText(event)).font(typography.font(.subheadline)).foregroundStyle(theme.muted)
                         .accessibilityLabel(event.dateCaption()).accessibilityIdentifier("eventDetailDate")
-                    Text(event.allDay == true ? "終日" : event.start.formatted(date: .omitted, time: .shortened) + "–" + event.end.formatted(date: .omitted, time: .shortened))
+                    Text(event.allDay == true ? "終日" : HourTimeText.string(event.start) + "–" + HourTimeText.string(event.end))
                         .font(typography.font(.title).weight(.medium)).monospacedDigit()
                     if let tag = EventTag.decode(tagsJSON).first(where: { $0.id == event.tag }), !tag.label.isEmpty {
                         HourTagLabel(tag: tag).accessibilityIdentifier("eventDetailTag")

@@ -190,12 +190,12 @@ struct EventEditorView: View {
         Button { dateTarget = target } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(label).font(typography.font(.caption)).foregroundStyle(theme.muted)
-                Text(value.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))
+                Text(HourTimeText.string(value))
                     .font(typography.font(.largeTitle).weight(.medium)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.6)
             }.frame(maxWidth: .infinity, minHeight: 72, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityIdentifier("eventTime-" + target.rawValue)
-            .accessibilityLabel(label + " " + value.formatted(date: .abbreviated, time: .shortened))
+            .accessibilityLabel(label + " " + value.formatted(date: .abbreviated, time: .omitted) + " " + HourTimeText.string(value))
     }
     private func dateEditor(_ target: DateTarget) -> some View {
         NavigationStack {

@@ -42,8 +42,6 @@ struct CalendarView: View {
                 }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
                     .frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
             HourAddButton(title: "予定を追加", identifier: "addEvent", enabled: store.loadError == nil) {
                 newEventDraft = NewEventDraft(day: selectedDay)
             }
@@ -116,7 +114,7 @@ struct CalendarView: View {
                     }.buttonStyle(.plain).accessibilityIdentifier("calendarMode-" + item)
                         .accessibilityAddTraits(mode == item ? [.isSelected] : [])
                 }
-            }.accessibilityIdentifier("calendarMode")
+            }.accessibilityElement(children: .contain).accessibilityIdentifier("calendarMode")
             Button { movePeriod(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
                 .accessibilityLabel(mode == "月" ? "次の月" : "次の期間")
             Button("今日") { selectedDay = Date(); displayedMonth = selectedDay; today = selectedDay }
@@ -135,7 +133,7 @@ struct CalendarView: View {
             ForEach(Array(stride(from: 0, to: dates.count, by: 7)), id: \.self) { first in
                 monthWeek(Array(dates[first..<(first + 7)]))
             }
-        }.accessibilityIdentifier("monthGrid")
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("monthGrid")
     }
     private func monthWeek(_ days: [Date]) -> some View {
         let entries = days.map { store.events(on: $0, calendar: calendar) }
@@ -270,9 +268,9 @@ struct CalendarView: View {
             HStack(alignment: .top, spacing: 12) {
                 RoundedRectangle(cornerRadius: 2).fill(eventColor(event)).frame(width: 3, height: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(event.allDay == true ? "終日" : event.start.formatted(date: .omitted, time: .shortened))
+                    Text(event.allDay == true ? "終日" : HourTimeText.string(event.start))
                         .font(typography.font(.subheadline).weight(.medium)).monospacedDigit()
-                    if event.allDay != true { Text(event.end.formatted(date: .omitted, time: .shortened)).font(typography.font(.caption)).foregroundStyle(theme.muted) }
+                    if event.allDay != true { Text(HourTimeText.string(event.end)).font(typography.font(.caption)).foregroundStyle(theme.muted) }
                 }.frame(width: 54, alignment: .leading)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(event.title).font(typography.font(.body).weight(.semibold)).fixedSize(horizontal: false, vertical: true)
@@ -280,6 +278,7 @@ struct CalendarView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(store.loadError != nil).accessibilityHint("予定の詳細を表示")
+            .accessibilityIdentifier("calendarEvent-" + event.id.uuidString + "-" + String(event.start.timeIntervalSince1970))
     }
     private var weekDays: [Date] {
         let first = calendar.startOfDay(for: selectedDay)
@@ -311,7 +310,7 @@ struct CalendarView: View {
                 }.padding(.vertical, 12)
                 HourRule()
             }
-        }.accessibilityIdentifier("weekAgenda")
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("weekAgenda")
     }
     private var dayPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -345,7 +344,7 @@ struct CalendarView: View {
                             }.buttonStyle(.plain).accessibilityIdentifier("dayAllDayEvent")
                         }
                     }
-                }.accessibilityIdentifier("dayAllDayLane")
+                }.accessibilityElement(children: .contain).accessibilityIdentifier("dayAllDayLane")
             }
             HourRule()
             GeometryReader { geometry in
@@ -426,7 +425,7 @@ struct CalendarView: View {
                     Button { viewingEvent = event } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(event.title).font(typography.font(.subheadline).weight(.semibold)).lineLimit(blockHeight > 90 ? 2 : 1)
-                            if blockHeight > 70 { Text(event.start.formatted(date: .omitted, time: .shortened) + "–" + event.end.formatted(date: .omitted, time: .shortened)).font(typography.font(.caption)) }
+                            if blockHeight > 70 { Text(HourTimeText.string(event.start) + "–" + HourTimeText.string(event.end)).font(typography.font(.caption)) }
                             if blockHeight > 110, let place = event.place, !place.isEmpty { Text(place).font(typography.font(.caption)).foregroundStyle(theme.muted).lineLimit(1) }
                         }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
                             .background(eventColor(event).opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
