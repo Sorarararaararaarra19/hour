@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(\.hourTypography) private var typography
     @AppStorage("hour.theme", store: HourPreferences.defaults) private var themeIndex = 0
     @AppStorage("hour.font", store: HourPreferences.defaults) private var font = "標準"
+    @AppStorage("hour.firstWeekday", store: HourPreferences.defaults) private var firstWeekday = 2
     @AppStorage("hour.memoryLayout", store: HourPreferences.defaults) private var memoryLayout = "diary"
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tags = ""
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestones = ""
@@ -18,7 +19,7 @@ struct SettingsView: View {
                 Section("見た目と操作") {
                     row("外観", icon: "paintpalette", value: "", identifier: "appearanceSettings") { AppearanceSettingsView() }
                     row("文字", icon: "textformat", value: typography.label, identifier: "fontSetting") { FontSettingsView(selection: $font) }
-                    row("カレンダー表示", icon: "calendar", value: "月曜始まり", identifier: "calendarSettings") { CalendarSettingsView() }
+                    row("カレンダー表示", icon: "calendar", value: firstWeekday == 1 ? "日曜始まり" : "月曜始まり", identifier: "calendarSettings") { CalendarSettingsView() }
                     row("ウィジェット", icon: "square.grid.2x2", value: "", identifier: "widgetSettings") {
                         HourPage {
                             Text("ホーム画面を長押しして「ウィジェットを追加」を開き、hourを選びます。")
@@ -29,14 +30,8 @@ struct SettingsView: View {
                 Section("予定と記録") {
                     row("タグ", icon: "tag", value: "\(EventTag.decode(tags).filter { !$0.name.isEmpty }.count)件", identifier: "tagSettings") { TagSettingsView() }
                     row("記念日・誕生日", icon: "gift", value: "\(Milestone.decode(milestones).count)件", identifier: "milestoneSettings") { MilestoneSettingsView() }
-                    row("memoryの表示", icon: "photo", value: memoryLayout == "compact" ? "一覧" : memoryLayout == "alternate" ? "左右交互" : "日記", identifier: "memoryLayoutSettings") {
-                        List {
-                            Picker("表示レイアウト", selection: $memoryLayout) {
-                                Text("写真と日記（標準）").tag("diary")
-                                Text("左右交互").tag("alternate")
-                                Text("コンパクト一覧").tag("compact")
-                            }.pickerStyle(.inline).accessibilityIdentifier("memoryLayout")
-                        }.listStyle(.plain).navigationTitle("memoryの表示")
+                    row("memoryの表示", icon: "photo", value: memoryLayout == "compact" ? "一覧" : "日記", identifier: "memoryLayoutSettings") {
+                        MemoryLayoutSettingsView(selection: $memoryLayout)
                     }
                     row("通知", icon: "bell", value: "", identifier: "notificationSettings") { NotificationSettingsView() }
                 }
@@ -70,9 +65,17 @@ struct SettingsView: View {
 
 private struct CalendarSettingsView: View {
     @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
+    @AppStorage("hour.firstWeekday", store: HourPreferences.defaults) private var firstWeekday = 2
     var body: some View {
         List {
-            LabeledContent("週の始まり", value: "月曜日")
+            Section("週の始まり") {
+                Picker("週の始まり", selection: $firstWeekday) {
+                    Text("月曜日").tag(2)
+                    Text("日曜日").tag(1)
+                }.pickerStyle(.segmented).accessibilityIdentifier("firstWeekdayPicker")
+                WeekStartPreview(firstWeekday: firstWeekday)
+            }
+
             Toggle("休日にテーマカラーを使う", isOn: $holidayTheme)
             Text("通常は土曜を青、日曜・祝日を赤で表示します。")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -291,20 +294,8 @@ struct MilestoneSettingsView: View {
     @State private var editing: Milestone?
     var body: some View {
         List {
-            ForEach(rows) { row in
-                Button { editing = row } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(row.title).font(.headline)
-                        Text(row.date.formatted(date: .abbreviated, time: .omitted)).font(.caption)
-                        if !row.birthday {
-                            Text(row.frequency?.rawValue ?? (row.annual ? "毎年（以前の設定）" : "初回のみ（以前の設定）"))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }.padding(.vertical, 4)
-                }.buttonStyle(.plain)
-            }.onDelete { rows.remove(atOffsets: $0) }
-            Button("記念日・誕生日を追加") { editing = Milestone(title: "", date: Date(), frequency: .yearly) }
-                .accessibilityIdentifier("addMilestone")
+            milestoneSection(birthday: true)
+            milestoneSection(birthday: false)
             Text("月末の日付がない月は、その月の最終日に表示します。左へスワイプすると削除できます。")
                 .font(.caption)
         }.navigationTitle("記念日・誕生日")
@@ -317,6 +308,36 @@ struct MilestoneSettingsView: View {
                 }
             }
     }
+    private func milestoneSection(birthday: Bool) -> some View {
+        let group = rows.filter { $0.birthday == birthday }.sorted { $0.date < $1.date }
+        return Section {
+            ForEach(group) { row in
+                Button { editing = row } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(row.title).font(.headline)
+                        Text(row.date.formatted(date: .abbreviated, time: .omitted)).font(.subheadline).foregroundStyle(.secondary)
+                        if !row.birthday {
+                            Text(row.frequency?.rawValue ?? (row.annual ? "毎年（以前の設定）" : "初回のみ（以前の設定）"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                }.buttonStyle(.plain).accessibilityIdentifier("milestone-" + row.id.uuidString)
+            }.onDelete { offsets in
+                let ids = Set(offsets.map { group[$0].id })
+                rows.removeAll { ids.contains($0.id) }
+            }
+            Button(birthday ? "誕生日を追加" : "記念日を追加") {
+                editing = Milestone(title: "", date: Date(), birthday: birthday, frequency: .yearly)
+            }.accessibilityIdentifier(birthday ? "addBirthday" : "addMilestone")
+        } header: {
+            HStack {
+                Text(birthday ? "🎂 誕生日" : "🎈 記念日")
+                Spacer()
+                Text("\(group.count)件")
+            }
+        }
+    }
+
 }
 
 struct MilestoneEditorView: View {

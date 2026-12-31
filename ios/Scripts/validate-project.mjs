@@ -105,7 +105,7 @@ assert(resources.includes('Hour/Resources/sample-garden.png'), 'Sample fixture m
 const sample = fs.readFileSync(path.join(root, 'Hour/Resources/sample-garden.png'));
 assert.equal(sample.readUInt32BE(16), 800); assert.equal(sample.readUInt32BE(20), 600);
 const settingsSource = read('Hour/Settings/SettingsView.swift');
-for (const item of ['アカウント','招待','端末間同期','写真のバックアップ・復元','外部カレンダー連携','ウィジェット']) assert(settingsSource.includes('"'+item+'"'));
+for (const item of ['アカウント','招待','端末間同期','バックアップと復元','外部カレンダー連携','ウィジェット']) assert(settingsSource.includes('"'+item+'"'));
 // A lightweight lexical check catches accidental unclosed Swift strings/comments/delimiters.
 for (const file of [...swiftFiles, ...compiled(tests), ...compiled(uiTests), 'Package.swift']) {
   const s = read(file); const stack = []; let i = 0;

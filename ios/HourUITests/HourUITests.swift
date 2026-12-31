@@ -3,6 +3,90 @@ import UIKit
 import Vision
 
 final class HourUITests: XCTestCase {
+    func testSettingsPreviewsAndChoicesPersist() {
+        executionTimeAllowance = 300
+        let app = launch()
+        func reveal(_ element: XCUIElement) {
+            for _ in 0..<6 {
+                if element.exists && element.isHittable { return }
+                app.swipeUp()
+            }
+            XCTAssertTrue(element.isHittable)
+        }
+        app.buttons["openSettings"].tap()
+        app.buttons["fontSetting"].tap()
+        let preview = app.descendants(matching: .any)["fontLivePreview"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        capture(app, "settings-font-standard-preview")
+        let extra = app.buttons["textSize-2"]
+        reveal(extra); extra.tap()
+        XCTAssertTrue(extra.isSelected)
+        app.swipeDown()
+        capture(app, "settings-font-extra-large-preview")
+        XCTAssertFalse(app.buttons["フォントのライセンス"].exists)
+        let reset = app.buttons["resetTypography"]
+        reveal(reset); reset.tap()
+        XCTAssertTrue(app.buttons["textSize-0"].isSelected)
+        app.navigationBars["文字"].buttons.firstMatch.tap()
+        app.buttons["calendarSettings"].tap()
+        let picker = app.segmentedControls["firstWeekdayPicker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        picker.buttons["日曜日"].tap()
+        XCTAssertTrue(picker.buttons["日曜日"].isSelected)
+        XCTAssertEqual(app.descendants(matching: .any)["weekStartPreview"].firstMatch.value as? String, "日曜日から土曜日")
+        capture(app, "settings-sunday-preview")
+        app.navigationBars["カレンダー表示"].buttons.firstMatch.tap()
+        let memory = app.buttons["memoryLayoutSettings"]
+        reveal(memory); memory.tap()
+        let list = app.buttons["memoryLayout-compact"]
+        XCTAssertTrue(list.waitForExistence(timeout: 10)); list.tap()
+        XCTAssertTrue(list.isSelected)
+        XCTAssertTrue(app.descendants(matching: .any)["memoryLayoutPreview"].firstMatch.exists)
+        capture(app, "settings-memory-list-preview")
+        app.buttons["memoryLayout-diary"].tap()
+        capture(app, "settings-memory-diary-preview")
+        list.tap()
+        app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
+        app.buttons["openSettings"].tap()
+        app.buttons["calendarSettings"].tap()
+        XCTAssertTrue(app.segmentedControls["firstWeekdayPicker"].buttons["日曜日"].isSelected)
+        app.segmentedControls["firstWeekdayPicker"].buttons["月曜日"].tap()
+        capture(app, "settings-monday-preview")
+        app.navigationBars["カレンダー表示"].buttons.firstMatch.tap()
+        reveal(memory); memory.tap()
+        XCTAssertTrue(app.buttons["memoryLayout-compact"].isSelected)
+    }
+
+    func testBirthdayAndAnniversaryGroupsSaveAndReopen() {
+        executionTimeAllowance = 240
+        let app = launch()
+        app.buttons["openSettings"].tap()
+        let settings = app.buttons["milestoneSettings"]
+        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        settings.tap()
+        for (id, name) in [("addBirthday", "架空の誕生日"), ("addMilestone", "架空の記念日")] {
+            let add = app.buttons[id]
+            for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+            add.tap()
+            let field = app.textFields["milestoneTitle"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText(name)
+            app.navigationBars.buttons["保存"].tap()
+            XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10))
+        }
+        capture(app, "settings-birthday-anniversary-groups")
+        app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
+        app.buttons["openSettings"].tap()
+        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        settings.tap()
+        XCTAssertTrue(app.staticTexts["架空の誕生日"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["架空の記念日"].exists)
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "milestone-")).containing(.staticText, identifier: "架空の誕生日").firstMatch
+        row.swipeLeft()
+        app.buttons["削除"].firstMatch.tap()
+        XCTAssertFalse(app.staticTexts["架空の誕生日"].exists)
+        XCTAssertTrue(app.staticTexts["架空の記念日"].exists, "Deleting from birthdays must preserve anniversaries")
+    }
+
     func testAddWishThenCreateLinkedEvent() {
         executionTimeAllowance = 240
         let app = launch()

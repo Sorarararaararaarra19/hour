@@ -27,6 +27,20 @@ final class HourCoreTests: XCTestCase {
         XCTAssertEqual(MonthCalendar.days(in: date(2026, 2, 1), calendar: sunday).count, 28)
     }
 
+    func testWeekStartLabelsAndGridStayAligned() {
+        for start in [1, 2] {
+            let c = MonthCalendar.gregorian(timeZone: calendar.timeZone, firstWeekday: start)
+            XCTAssertEqual(c.firstWeekday, start)
+            XCTAssertEqual(MonthCalendar.weekdayLabels(calendar: c).first, start == 1 ? "日" : "月")
+            for month in 1...12 {
+                let grid = MonthCalendar.days(in: date(2027, month, 1), calendar: c)
+                XCTAssertEqual(c.component(.weekday, from: grid[0]), start)
+                XCTAssertEqual(grid.count % 7, 0)
+            }
+        }
+        XCTAssertEqual(MonthCalendar.gregorian(firstWeekday: 7).firstWeekday, 2)
+    }
+
     func testWidgetOldSnapshotAndCustomAccentRoundTrip() throws {
         let source = WidgetSnapshot(themeIndex: 2, dark: true, events: [], milestones: [], memory: nil)
         var data = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any])
@@ -412,13 +426,14 @@ final class AppearanceResourceTests: XCTestCase {
         XCTAssertEqual(EventTag.decode(EventTag.encode([tag])), [tag])
     }
 
-    @MainActor func testWebFontsAndLicensesAreAvailableOffline() {
-        XCTAssertEqual(HourTypography.webFonts.count, 10)
-        for font in HourTypography.webFonts {
-            XCTAssertTrue(HourTypography(id: font.id).isAvailable, font.name)
-            let suffix = font.id == "KosugiMaru" ? "-LICENSE" : "-OFL"
-            XCTAssertNotNil(Bundle.main.url(forResource: font.id + suffix, withExtension: "txt", subdirectory: "Fonts"))
+    @MainActor func testNativeFontsNeedNoBundledWebResources() {
+        XCTAssertEqual(HourTypography.systemNames, ["標準", "丸ゴシック", "明朝"])
+        for id in ["NotoSansJP", "BIZUDPGothic", "MPLUS1p", "ZenKakuGothicNew", "MPLUSRounded1c", "ZenMaruGothic", "KosugiMaru", "NotoSerifJP", "ShipporiMincho", "KaiseiDecol"] {
+            XCTAssertTrue(HourTypography(id: id).isAvailable)
+            XCTAssertTrue(HourTypography.systemNames.contains(HourTypography(id: id).resolvedID))
+            XCTAssertNil(Bundle.main.url(forResource: id, withExtension: "ttf", subdirectory: "Fonts"))
         }
+        XCTAssertEqual(HourAppIcon.selectable, [.standard, .rose, .blue, .ivory])
     }
 
     @MainActor func testAlternateIconsAreDeclaredAndHavePreviews() {

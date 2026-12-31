@@ -1,12 +1,17 @@
 import Foundation
 
 enum MonthCalendar {
-    static func gregorian(timeZone: TimeZone = .current) -> Calendar {
+    static func gregorian(timeZone: TimeZone = .current, firstWeekday: Int = 2) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "ja_JP")
         calendar.timeZone = timeZone
-        calendar.firstWeekday = 2
+        calendar.firstWeekday = firstWeekday == 1 ? 1 : 2
         return calendar
+    }
+
+    static func weekdayLabels(calendar: Calendar) -> [String] {
+        let labels = ["日", "月", "火", "水", "木", "金", "土"]
+        return (0..<7).map { labels[(calendar.firstWeekday - 1 + $0) % 7] }
     }
 
     static func firstDay(of date: Date, calendar: Calendar) -> Date {

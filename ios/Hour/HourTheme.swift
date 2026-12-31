@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import CoreText
 
 enum HourPreferences {
     static let defaults: UserDefaults = {
@@ -66,22 +65,6 @@ extension EnvironmentValues {
 }
 
 struct HourTypography {
-    struct WebFont: Identifiable {
-        let id: String
-        let name: String
-    }
-    static let webFonts = [
-        WebFont(id: "NotoSansJP", name: "Noto Sans JP"),
-        WebFont(id: "BIZUDPGothic", name: "BIZ UDPゴシック"),
-        WebFont(id: "MPLUS1p", name: "M PLUS 1p"),
-        WebFont(id: "ZenKakuGothicNew", name: "Zen Kaku Gothic New"),
-        WebFont(id: "MPLUSRounded1c", name: "M PLUS Rounded 1c"),
-        WebFont(id: "ZenMaruGothic", name: "Zen Maru Gothic"),
-        WebFont(id: "KosugiMaru", name: "Kosugi Maru"),
-        WebFont(id: "NotoSerifJP", name: "Noto Serif JP"),
-        WebFont(id: "ShipporiMincho", name: "Shippori Mincho"),
-        WebFont(id: "KaiseiDecol", name: "Kaisei Decol")
-    ]
     static let systemNames = ["標準", "丸ゴシック", "明朝"]
 
     let id: String
@@ -101,22 +84,8 @@ struct HourTypography {
         }
     }
 
-    private static let registeredNames = NSCache<NSString, NSString>()
-
-    var isAvailable: Bool { Self.systemNames.contains(id) || postScriptName != nil }
-
-    private var postScriptName: String? {
-        guard Self.webFonts.contains(where: { $0.id == id }) else { return nil }
-        if let registered = Self.registeredNames.object(forKey: id as NSString) { return registered as String }
-        guard let url = Bundle.main.url(forResource: id, withExtension: "ttf", subdirectory: "Fonts"),
-              let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
-              let descriptor = descriptors.first,
-              let name = CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String else { return nil }
-        _ = CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-        guard UIFont(name: name, size: 17) != nil else { return nil }
-        Self.registeredNames.setObject(name as NSString, forKey: id as NSString)
-        return name
-    }
+    // Old stored names resolve to native designs; no font registration is needed.
+    var isAvailable: Bool { Self.systemNames.contains(resolvedID) }
 
     func font(_ style: Font.TextStyle) -> Font {
         .system(style, design: systemDesign)

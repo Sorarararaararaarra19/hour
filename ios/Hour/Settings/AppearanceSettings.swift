@@ -60,38 +60,46 @@ struct FontSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                ForEach(HourTypography.systemNames, id: \.self) { id in
-                    option(id)
-                }
+            Section("プレビュー") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("12月30日（水）").font(HourTypography(id: selection).font(.subheadline)).foregroundStyle(theme.muted)
+                    Text("11:00  一緒にランチ").font(HourTypography(id: selection).font(.title3).weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("待ち合わせは、いつものお店で。")
+                        .font(HourTypography(id: selection).font(.body)).fixedSize(horizontal: false, vertical: true)
+                }.padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .contain).accessibilityIdentifier("fontLivePreview")
             }.listRowBackground(theme.white)
+            Section("文字の種類") {
+                ForEach(HourTypography.systemNames, id: \.self) { id in option(id) }
+            }.listRowBackground(theme.paper)
             Section("文字の大きさ") {
-                HStack {
-                    Text("小").font(.caption)
-                    Slider(value: Binding(get: { Double(textAdjustment) }, set: { textAdjustment = Int($0) }), in: -1...2, step: 1)
-                        .accessibilityLabel("文字の大きさ").accessibilityIdentifier("textSizeAdjustment")
-                    Text("大").font(.title3)
-                }
-                Text("端末の文字サイズに合わせて調整します。")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) { sizeOptions }
+                    VStack(spacing: 4) { sizeOptions }
+                }.accessibilityIdentifier("textSizeAdjustment")
+                Text("端末の文字サイズを基準に調整します。変更は上のプレビューですぐに確認できます。")
                     .font(.footnote).foregroundStyle(theme.muted)
-            }
-            Section("ライセンス") {
-                NavigationLink("フォントのライセンス") {
-                    List(HourTypography.webFonts) { font in
-                        NavigationLink(font.name) {
-                            let suffix = font.id == "KosugiMaru" ? "-LICENSE" : "-OFL"
-                            let url = Bundle.main.url(forResource: font.id + suffix, withExtension: "txt", subdirectory: "Fonts")
-                            ScrollView {
-                                Text(verbatim: url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "ライセンスを読み込めません。")
-                                    .font(.footnote).textSelection(.enabled).padding(16)
-                            }.navigationTitle(font.name)
-                        }
-                    }.navigationTitle("フォントのライセンス")
-                }
-            }.listRowBackground(theme.white)
+                Button("標準に戻す") { selection = "標準"; textAdjustment = 0 }
+                    .accessibilityIdentifier("resetTypography")
+            }.listRowBackground(theme.paper)
+
         }
         .scrollContentBackground(.hidden).background(theme.paper)
         .listStyle(.plain).navigationTitle("文字")
+    }
+
+    private var sizeOptions: some View {
+        ForEach(Array(["小", "標準", "大", "特大"].enumerated()), id: \.offset) { index, title in
+            let value = index - 1
+            Button { textAdjustment = value } label: {
+                Text(title).font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(textAdjustment == value ? theme.buttonText : theme.ink)
+                    .background(textAdjustment == value ? theme.green : theme.white, in: RoundedRectangle(cornerRadius: 8))
+            }.buttonStyle(.plain).accessibilityIdentifier("textSize-\(value)")
+                .accessibilityAddTraits(textAdjustment == value ? [.isSelected] : [])
+        }
     }
 
     private func option(_ id: String) -> some View {
@@ -123,19 +131,24 @@ enum HourAppIcon: String, CaseIterable, Identifiable {
     case orange = "Orange"
     case lavender = "Lavender"
     case teal = "Teal"
+    case ivory = "Ivory"
+
+    // Keep installed legacy alternate identifiers valid; offer only the four approved colors.
+    static let selectable: [HourAppIcon] = [.standard, .rose, .blue, .ivory]
 
     var id: String { rawValue }
     var systemName: String? { self == .standard ? nil : "AppIcon" + rawValue }
     var previewName: String { "IconPreview" + rawValue }
     var label: String {
         switch self {
-        case .standard: "標準"
+        case .standard: "フォレスト（標準）"
         case .forest: "フォレスト"
         case .rose: "ローズ"
-        case .blue: "ブルー"
+        case .blue: "ネイビー"
         case .orange: "オレンジ"
         case .lavender: "ライラック"
         case .teal: "ティール"
+        case .ivory: "アイボリー"
         }
     }
 }
@@ -149,7 +162,7 @@ struct IconSettingsView: View {
     var body: some View {
         Form {
             Section {
-                ForEach(HourAppIcon.allCases) { icon in
+                ForEach(HourAppIcon.selectable) { icon in
                     Button {
                         apply(icon)
                     } label: {
@@ -160,13 +173,13 @@ struct IconSettingsView: View {
                             Spacer()
                             if icon == applied { Image(systemName: "checkmark").foregroundStyle(theme.green).accessibilityHidden(true) }
                         }
-                    }.accessibilityAddTraits(icon == applied ? .isSelected : [])
+                    }.accessibilityIdentifier("appIcon-" + icon.rawValue).accessibilityAddTraits(icon == applied ? .isSelected : [])
                     .disabled(updating || !UIApplication.shared.supportsAlternateIcons)
                 }
             } header: {
                 Text("ホーム画面のアイコン")
             } footer: {
-                Text("カレンダーの背景と丸の配色を選べます。")
+                Text("ホーム画面に表示するhourのアイコンを選べます。アプリ内のテーマカラーは変わりません。")
             }
             .listRowBackground(theme.white)
             if !UIApplication.shared.supportsAlternateIcons {
@@ -193,5 +206,90 @@ struct IconSettingsView: View {
                 showError = true
             }
         }
+    }
+}
+
+/// Artificial sample shown in settings; it never creates a saved memory.
+struct MemoryLayoutSettingsView: View {
+    @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
+    @Binding var selection: String
+    private var compact: Bool { selection == "compact" }
+
+    var body: some View {
+        List {
+            Section("表示レイアウト") {
+                layoutOption("日記", id: "diary", icon: "photo")
+                layoutOption("一覧", id: "compact", icon: "list.bullet")
+            }.listRowBackground(theme.paper)
+            Section("プレビュー・架空のサンプル") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("12月30日（水）").font(typography.font(.headline))
+                    if compact {
+                        HStack(alignment: .top, spacing: 12) {
+                            samplePhoto.frame(width: 72, height: 72)
+                            sampleNote.lineLimit(2)
+                        }
+                    } else {
+                        samplePhoto.frame(height: 180)
+                        sampleNote
+                    }
+                }.padding(.vertical, 8)
+                    .accessibilityElement(children: .contain).accessibilityIdentifier("memoryLayoutPreview")
+            }.listRowBackground(theme.white)
+            Text(compact ? "写真を小さく並べ、メモは2行まで表示します。タップすると全文と写真を開けます。" : "写真とメモを大きく表示します。写真がない記録は、メモだけを表示します。")
+                .font(.footnote).foregroundStyle(theme.muted)
+        }.listStyle(.plain).scrollContentBackground(.hidden).background(theme.paper)
+            .navigationTitle("memoryの表示").navigationBarTitleDisplayMode(.inline)
+            .onAppear { if selection != "diary" && selection != "compact" { selection = "diary" } }
+    }
+
+    private var samplePhoto: some View {
+        Image("sample-garden").resizable().scaledToFill()
+            .frame(maxWidth: .infinity).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
+            .accessibilityLabel("架空の公園の写真")
+    }
+    private var sampleNote: some View {
+        Text("公園をゆっくり散歩。次はお弁当を持って来たいね。")
+            .font(typography.font(.body)).fixedSize(horizontal: false, vertical: true)
+    }
+    private func layoutOption(_ title: String, id: String, icon: String) -> some View {
+        let selected = compact ? id == "compact" : id == "diary"
+        return Button { selection = id } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon).frame(width: 28)
+                Text(title)
+                Spacer()
+                if selected { Image(systemName: "checkmark").foregroundStyle(theme.green) }
+            }.foregroundStyle(theme.ink).frame(minHeight: 52).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("memoryLayout-" + id)
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+struct WeekStartPreview: View {
+    @Environment(\.hourPalette) private var theme
+    let firstWeekday: Int
+    private var calendar: Calendar { MonthCalendar.gregorian(firstWeekday: firstWeekday) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("2027年1月・プレビュー").font(.subheadline).foregroundStyle(theme.muted)
+            let month = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+            let days = Array(MonthCalendar.days(in: month, calendar: calendar).prefix(14))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 10) {
+                ForEach(MonthCalendar.weekdayLabels(calendar: calendar), id: \.self) { day in
+                    Text(day).font(.caption).foregroundStyle(day == "日" ? theme.rust : day == "土" ? theme.blue : theme.muted)
+                }
+                ForEach(days, id: \.self) { day in
+                    let inMonth = calendar.isDate(day, equalTo: month, toGranularity: .month)
+                    Text(verbatim: String(calendar.component(.day, from: day)))
+                        .font(.subheadline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                        .foregroundStyle(inMonth ? theme.ink : theme.muted)
+                }
+            }
+        }.padding(.vertical, 12).accessibilityElement(children: .ignore)
+            .accessibilityLabel("週始まりのプレビュー")
+            .accessibilityValue(firstWeekday == 1 ? "日曜日から土曜日" : "月曜日から日曜日")
+            .accessibilityIdentifier("weekStartPreview")
     }
 }

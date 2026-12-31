@@ -10,6 +10,7 @@ struct HourApp: App {
     @AppStorage("hour.appearance", store: HourPreferences.defaults) private var appearance = ""
     @AppStorage("hour.font", store: HourPreferences.defaults) private var font = "標準"
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestones = ""
+    @AppStorage("hour.firstWeekday", store: HourPreferences.defaults) private var firstWeekday = 2
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -33,7 +34,7 @@ struct HourApp: App {
                 .environment(\.hourTypography, typography)
                 .font(typography.font(.body))
                 .environment(\.locale, Locale(identifier: "ja_JP"))
-                .environment(\.calendar, MonthCalendar.gregorian())
+                .environment(\.calendar, MonthCalendar.gregorian(firstWeekday: firstWeekday))
                 .onChange(of: store.library, initial: true) { _, _ in updateWidgets() }
                 .onChange(of: themeIndex) { _, _ in updateWidgets() }
                 .onChange(of: themeHex) { _, _ in updateWidgets() }

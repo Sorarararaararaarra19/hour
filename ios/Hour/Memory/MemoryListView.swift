@@ -4,7 +4,6 @@ struct MemoryListView: View {
     var widgetRequest: WidgetRequest? = nil
 
     @Environment(\.hourPalette) private var theme
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.hourTypography) private var typography
     @EnvironmentObject private var store: EventStore
     @AppStorage("hour.memoryLayout", store: HourPreferences.defaults) private var layout = "diary"
@@ -51,7 +50,7 @@ struct MemoryListView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(day.formatted(.dateTime.month().day().weekday())).font(typography.font(.headline))
                                 ForEach(visible.filter { calendar.isDate($0.date, inSameDayAs: day) }) { entry in
-                                    memoryCard(entry, photoRight: index % 2 == 1)
+                                    memoryCard(entry)
                                 }
                             }
                         }
@@ -83,7 +82,7 @@ struct MemoryListView: View {
         }
     }
 
-    @ViewBuilder private func memoryCard(_ entry: MemoryEntry, photoRight: Bool) -> some View {
+    @ViewBuilder private func memoryCard(_ entry: MemoryEntry) -> some View {
         if layout == "compact" {
             HStack(alignment: .top, spacing: 12) {
                 if entry.photoFilename != nil { photo(entry).frame(width: 72, height: 72).clipped() }
@@ -91,21 +90,16 @@ struct MemoryListView: View {
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(theme.white, in: RoundedRectangle(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line) }
-        } else if layout == "diary" || typeSize.isAccessibilitySize {
+        } else {
             VStack(alignment: .leading, spacing: 12) {
                 if entry.photoFilename != nil { photo(entry) }
                 caption(entry, compact: false)
             }
             .padding(.bottom, 16)
             .overlay(alignment: .bottom) { HourRule() }
-        } else {
-            HStack(alignment: .top, spacing: 16) {
-                if !photoRight, entry.photoFilename != nil { photo(entry).frame(maxWidth: .infinity) }
-                caption(entry, compact: false).frame(maxWidth: .infinity, alignment: .leading)
-                if photoRight, entry.photoFilename != nil { photo(entry).frame(maxWidth: .infinity) }
-            }
         }
     }
+
     private func photo(_ entry: MemoryEntry) -> some View {
         Color.clear.aspectRatio(1, contentMode: .fit)
             .overlay { LocalPhoto(url: store.photoURL(for: entry), contentMode: .fill) }
@@ -144,7 +138,8 @@ private struct MemoryDatePicker: View {
     @Binding var selection: Date
     let onApply: (Date) -> Void
     @State private var month: Date
-    private let calendar = MonthCalendar.gregorian()
+    @AppStorage("hour.firstWeekday", store: HourPreferences.defaults) private var firstWeekday = 2
+    private var calendar: Calendar { MonthCalendar.gregorian(firstWeekday: firstWeekday) }
     private let recordedDays: Set<Date>
 
     init(selection: Binding<Date>, records: [MemoryEntry], onApply: @escaping (Date) -> Void) {
@@ -172,7 +167,7 @@ private struct MemoryDatePicker: View {
                             .accessibilityLabel("次の月")
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 4) {
-                        ForEach(["月", "火", "水", "木", "金", "土", "日"], id: \.self) {
+                        ForEach(MonthCalendar.weekdayLabels(calendar: calendar), id: \.self) {
                             Text($0).font(typography.font(.caption)).lineLimit(1).minimumScaleFactor(0.5)
                         }
                         ForEach(MonthCalendar.days(in: month, calendar: calendar), id: \.self) { dateCell($0) }

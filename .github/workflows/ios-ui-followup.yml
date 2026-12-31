@@ -1,4 +1,4 @@
-# This isolates the four scenarios affected by the test interaction corrections.
+# Isolate the approved settings changes while retaining the full ios-check suite.
 # App source and test assertions stay the same; ios-check.yml remains the full suite.
 name: hour iOS focused follow-up tests
 
@@ -131,7 +131,8 @@ jobs:
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 120 \
             -maximum-test-execution-time-allowance 300 \
-            -only-testing:HourUITests/HourUITests/testTwoDigitDatesRenderAtLargeAndAccessibilitySizes \
+              -only-testing:HourUITests/HourUITests/testSettingsPreviewsAndChoicesPersist \
+              -only-testing:HourUITests/HourUITests/testBirthdayAndAnniversaryGroupsSaveAndReopen \
             CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/xcode-test.log
 
       - name: Extract actual test results and write summary

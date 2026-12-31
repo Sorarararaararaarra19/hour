@@ -12,6 +12,7 @@ struct CalendarView: View {
     @AppStorage("hour.holidayTheme", store: HourPreferences.defaults) private var holidayTheme = false
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestonesJSON = ""
+    @AppStorage("hour.firstWeekday", store: HourPreferences.defaults) private var firstWeekday = 2
     @State private var mode = "月"
     @State private var showingMonthPicker = false
     @State private var selectedDay = Date()
@@ -19,9 +20,9 @@ struct CalendarView: View {
     @State private var newEventDraft: NewEventDraft?
     @State private var viewingEvent: HourEvent?
     @State private var today = Date()
-    private var calendar: Calendar { MonthCalendar.gregorian() }
+    private var calendar: Calendar { MonthCalendar.gregorian(firstWeekday: firstWeekday) }
     private var monthBandHeight: CGFloat { min(scaledMonthBandHeight, 24) }
-    private let weekdays = ["月", "火", "水", "木", "金", "土", "日"]
+    private var weekdays: [String] { MonthCalendar.weekdayLabels(calendar: calendar) }
     private struct NewEventDraft: Identifiable {
         let day: Date
         var suggestedStart: Date? = nil
@@ -126,7 +127,7 @@ struct CalendarView: View {
             HStack(spacing: 0) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { index, day in
                     Text(day).font(typography.font(.caption)).frame(maxWidth: .infinity).padding(.vertical, 8)
-                        .foregroundStyle(index == 6 ? theme.rust : index == 5 ? theme.blue : theme.muted)
+                        .foregroundStyle(day == "日" ? theme.rust : day == "土" ? theme.blue : theme.muted)
                 }
             }
             let dates = MonthCalendar.days(in: displayedMonth, calendar: calendar)
@@ -463,6 +464,7 @@ struct CalendarView: View {
 }
 
 struct MonthJumpView: View {
+    @Environment(\.calendar) private var calendar
     @Environment(\.hourTypography) private var typography
     @Environment(\.dismiss) private var dismiss
     @State private var year: Int
@@ -499,7 +501,6 @@ struct MonthJumpView: View {
         }
     }
     private func miniatureMonth(_ month: Int) -> some View {
-        let calendar = MonthCalendar.gregorian()
         let first = calendar.date(from: DateComponents(year: year, month: month, day: 1))!
         return VStack(spacing: 6) {
             Text("\(month)月").font(typography.font(.headline))
