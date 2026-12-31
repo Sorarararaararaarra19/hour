@@ -660,6 +660,28 @@ final class HourUITests: XCTestCase {
 
     func testTwoDigitDatesRenderAtLargeAndAccessibilitySizes() throws {
         executionTimeAllowance = 240
+        func revealDate(_ day: XCUIElement, in app: XCUIApplication) {
+            XCTAssertTrue(day.waitForExistence(timeout: 10))
+            let scroll = app.scrollViews.firstMatch
+            for _ in 0..<16 {
+                let top = scroll.frame.minY + 8
+                let bottom = min(scroll.frame.maxY, app.buttons["addEvent"].frame.minY - 8)
+                let frame = day.frame
+                if day.isHittable, frame.minY >= top, frame.maxY <= bottom { return }
+                // Large flicks can overshoot a complete row at accessibility
+                // sizes. Move a small measured distance and stop momentum.
+                let middle = (top + bottom) / 2
+                let distance = min(70, max(20, abs(frame.midY - middle) * 0.5))
+                let upward = frame.midY > middle
+                let origin = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0))
+                let startY = middle - scroll.frame.minY + (upward ? distance / 2 : -distance / 2)
+                let finishY = middle - scroll.frame.minY + (upward ? -distance / 2 : distance / 2)
+                origin.withOffset(CGVector(dx: 0, dy: startY))
+                    .press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: 0, dy: finishY)),
+                           withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+            XCTFail("Date not fully visible: \(day.identifier), cell \(day.frame), scroll \(scroll.frame), add \(app.buttons["addEvent"].frame)")
+        }
         for category in ["UICTContentSizeCategoryXXXL", "UICTContentSizeCategoryAccessibilityXXXL"] {
             let app = XCUIApplication()
             app.launchEnvironment["HOUR_UI_TESTING"] = "1"
@@ -672,7 +694,7 @@ final class HourUITests: XCTestCase {
             let parts = calendar.dateComponents([.year, .month], from: Date())
             for number in [10, 20, 28] {
                 let day = app.buttons["day-\(parts.year!)-\(parts.month!)-\(number)"]
-                revealEvent(day, in: app)
+                revealDate(day, in: app)
                 XCTAssertTrue(day.isHittable, "\(category), day \(number), frame \(day.frame)")
                 // The center of a populated cell is an independently tappable
                 // event band. Select the date-number area above those bands.
