@@ -7,11 +7,16 @@ final class HourUITests: XCTestCase {
         executionTimeAllowance = 300
         let app = launch()
         func reveal(_ element: XCUIElement) {
-            for _ in 0..<6 {
-                if element.exists && element.isHittable { return }
-                app.swipeUp()
+            let scroll = entryScroll(in: app)
+            for _ in 0..<10 {
+                let bottom = min(scroll.frame.maxY - 8, app.frame.maxY - 44)
+                if element.exists && element.isHittable,
+                   element.frame.minY >= scroll.frame.minY,
+                   element.frame.maxY <= bottom { return }
+                scroll.swipeUp(velocity: .slow)
             }
             XCTAssertTrue(element.isHittable)
+            XCTAssertLessThanOrEqual(element.frame.maxY, min(scroll.frame.maxY - 8, app.frame.maxY - 44))
         }
         app.buttons["openSettings"].tap()
         app.buttons["fontSetting"].tap()
@@ -30,7 +35,10 @@ final class HourUITests: XCTestCase {
         XCTAssertFalse(app.buttons["フォントのライセンス"].exists)
         let reset = app.buttons["resetTypography"]
         reveal(reset); reset.tap()
+        expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: app.buttons["textSize-0"])
+        waitForExpectations(timeout: 10)
         XCTAssertTrue(app.buttons["textSize-0"].isSelected)
+        XCTAssertEqual(previewTitle.frame.height, originalHeight, accuracy: 1, "Reset must restore the actual preview size")
         app.navigationBars["文字"].buttons.firstMatch.tap()
         app.buttons["calendarSettings"].tap()
         let picker = app.segmentedControls["firstWeekdayPicker"]
