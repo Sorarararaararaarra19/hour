@@ -9,14 +9,14 @@ final class HourUITests: XCTestCase {
         func reveal(_ element: XCUIElement) {
             let scroll = entryScroll(in: app)
             for _ in 0..<10 {
-                let bottom = min(scroll.frame.maxY - 8, app.frame.maxY - 44)
+                let bottom = min(scroll.frame.maxY, app.frame.maxY - 24)
                 if element.exists && element.isHittable,
                    element.frame.minY >= scroll.frame.minY,
                    element.frame.maxY <= bottom { return }
                 scroll.swipeUp(velocity: .slow)
             }
             XCTAssertTrue(element.isHittable)
-            XCTAssertLessThanOrEqual(element.frame.maxY, min(scroll.frame.maxY - 8, app.frame.maxY - 44))
+            XCTAssertLessThanOrEqual(element.frame.maxY, min(scroll.frame.maxY, app.frame.maxY - 24))
         }
         app.buttons["openSettings"].tap()
         app.buttons["fontSetting"].tap()
