@@ -7,6 +7,7 @@ on:
     branches: [codex/hour-ios-local-memory]
     paths:
       - '.github/workflows/ios-ui-followup.yml'
+      - 'ios/HourUITests/HourUITests.swift'
   workflow_dispatch:
 
 permissions:

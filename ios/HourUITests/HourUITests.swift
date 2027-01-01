@@ -17,11 +17,15 @@ final class HourUITests: XCTestCase {
         app.buttons["fontSetting"].tap()
         let preview = app.descendants(matching: .any)["fontLivePreview"].firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        let previewTitle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "一緒にランチ")).firstMatch
+        let originalHeight = previewTitle.frame.height
         capture(app, "settings-font-standard-preview")
         let extra = app.buttons["textSize-2"]
         reveal(extra); extra.tap()
         XCTAssertTrue(extra.isSelected)
-        app.swipeDown()
+        XCTAssertTrue(app.navigationBars["文字"].exists, "Changing size must keep the settings sheet open")
+        XCTAssertTrue(preview.exists)
+        XCTAssertGreaterThan(previewTitle.frame.height, originalHeight, "The live sample itself must become larger")
         capture(app, "settings-font-extra-large-preview")
         XCTAssertFalse(app.buttons["フォントのライセンス"].exists)
         let reset = app.buttons["resetTypography"]
@@ -83,8 +87,16 @@ final class HourUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "milestone-")).containing(.staticText, identifier: "架空の誕生日").firstMatch
         row.swipeLeft()
         app.buttons["削除"].firstMatch.tap()
-        XCTAssertFalse(app.staticTexts["架空の誕生日"].exists)
+        let removed = NSPredicate(format: "exists == false")
+        expectation(for: removed, evaluatedWith: app.staticTexts["架空の誕生日"])
+        waitForExpectations(timeout: 10)
         XCTAssertTrue(app.staticTexts["架空の記念日"].exists, "Deleting from birthdays must preserve anniversaries")
+        app.terminate(); app.launch()
+        app.buttons["openSettings"].tap()
+        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        settings.tap()
+        XCTAssertFalse(app.staticTexts["架空の誕生日"].exists)
+        XCTAssertTrue(app.staticTexts["架空の記念日"].exists)
     }
 
     func testAddWishThenCreateLinkedEvent() {
