@@ -20,7 +20,7 @@ jobs:
   ios:
     # Standard runner: no paid large/xlarge runner, no signing or deployment.
     runs-on: macos-15-intel
-    timeout-minutes: 50
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -138,7 +138,8 @@ jobs:
       - name: Run iOS unit and UI tests on the same iPhone
         id: tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.photos.outcome == 'success' }}
-        timeout-minutes: 30
+        # The settings scenarios add launches, persistence checks and live previews.
+        timeout-minutes: 40
         run: |
           set -euo pipefail
           xcodebuild -project ios/Hour.xcodeproj -scheme Hour \
