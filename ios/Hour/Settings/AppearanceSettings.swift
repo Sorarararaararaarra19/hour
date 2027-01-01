@@ -77,7 +77,7 @@ struct FontSettingsView: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 4) { sizeOptions }
                     VStack(spacing: 4) { sizeOptions }
-                }.accessibilityIdentifier("textSizeAdjustment")
+                }.accessibilityElement(children: .contain).accessibilityIdentifier("textSizeAdjustment")
                 Text("端末の文字サイズを基準に調整します。変更は上のプレビューですぐに確認できます。")
                     .font(.footnote).foregroundStyle(theme.muted)
                 Button("標準に戻す") { selection = "標準"; textAdjustment = 0 }
