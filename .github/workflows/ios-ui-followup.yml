@@ -3,6 +3,9 @@
 name: hour iOS focused follow-up tests
 
 on:
+  push:
+    branches: [codex/hour-ios-local-memory]
+    paths: ['.github/workflows/ios-ui-followup.yml']
   workflow_dispatch:
 
 permissions:
