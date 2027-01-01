@@ -227,11 +227,11 @@ struct MemoryLayoutSettingsView: View {
                     Text("12月30日（水）").font(typography.font(.headline))
                     if compact {
                         HStack(alignment: .top, spacing: 12) {
-                            samplePhoto.frame(width: 72, height: 72)
+                            samplePhoto(width: 72, height: 72)
                             sampleNote.lineLimit(2)
                         }
                     } else {
-                        samplePhoto.frame(height: 180)
+                        samplePhoto(height: 180)
                         sampleNote
                     }
                 }.padding(.vertical, 8)
@@ -244,10 +244,24 @@ struct MemoryLayoutSettingsView: View {
             .onAppear { if selection != "diary" && selection != "compact" { selection = "diary" } }
     }
 
-    private var samplePhoto: some View {
-        Image("sample-garden").resizable().scaledToFill()
-            .frame(maxWidth: .infinity).clipped().clipShape(RoundedRectangle(cornerRadius: 8))
-            .accessibilityLabel("架空の公園の写真")
+    private static let sampleImage: UIImage? = Bundle.main.url(forResource: "sample-garden", withExtension: "png")
+        .flatMap { UIImage(contentsOfFile: $0.path) }
+
+    private func samplePhoto(width: CGFloat? = nil, height: CGFloat) -> some View {
+        GeometryReader { geometry in
+            Group {
+                if let image = Self.sampleImage {
+                    Image(uiImage: image).renderingMode(.original).resizable().scaledToFill()
+                } else {
+                    Color.clear
+                }
+            }.frame(width: geometry.size.width, height: height).clipped()
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("架空の公園の写真")
+        .accessibilityIdentifier("memoryLayoutSamplePhoto")
     }
     private var sampleNote: some View {
         Text("公園をゆっくり散歩。次はお弁当を持って来たいね。")

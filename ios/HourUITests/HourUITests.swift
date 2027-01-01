@@ -18,6 +18,24 @@ final class HourUITests: XCTestCase {
             XCTAssertTrue(element.isHittable)
             XCTAssertLessThanOrEqual(element.frame.maxY, min(scroll.frame.maxY, app.frame.maxY - 24))
         }
+        func verifyPreviewPhoto() {
+            let photo = app.descendants(matching: .any)["memoryLayoutSamplePhoto"].firstMatch
+            XCTAssertTrue(photo.waitForExistence(timeout: 10))
+            reveal(photo)
+            let image = UIImage(data: photo.screenshot().pngRepresentation)?.cgImage
+            XCTAssertNotNil(image)
+            if let image {
+                // The artificial garden has green ground in its lower quarter.
+                let ground = image.cropping(to: CGRect(x: 0, y: Double(image.height) * 0.7,
+                                                       width: Double(image.width), height: Double(image.height) * 0.25))
+                XCTAssertNotNil(ground)
+                if let ground {
+                    let luminance = imageLuminance(ground)
+                    XCTAssertGreaterThanOrEqual(luminance, 0)
+                    XCTAssertLessThan(luminance, 0.9, "The sample photo must actually render, not leave a blank area")
+                }
+            }
+        }
         app.buttons["openSettings"].tap()
         app.buttons["fontSetting"].tap()
         let preview = app.descendants(matching: .any)["fontLivePreview"].firstMatch
@@ -54,8 +72,10 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(list.waitForExistence(timeout: 10)); list.tap()
         XCTAssertTrue(list.isSelected)
         XCTAssertTrue(app.descendants(matching: .any)["memoryLayoutPreview"].firstMatch.exists)
+        verifyPreviewPhoto()
         capture(app, "settings-memory-list-preview")
         app.buttons["memoryLayout-diary"].tap()
+        verifyPreviewPhoto()
         capture(app, "settings-memory-diary-preview")
         list.tap()
         app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
