@@ -17,10 +17,18 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(app.otherElements["wishEmptyState"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["wishFilter-all"].exists)
         XCTAssertTrue(app.buttons["addWish"].isHittable)
+        app.buttons["addWish"].tap()
+        XCTAssertTrue(app.textFields["wishTitle"].waitForExistence(timeout: 10))
+        app.buttons["キャンセル"].tap()
+        assertFreshAddButton("addWish", in: app)
         capture(app, "first-launch-wish")
         app.buttons["tab-memory"].tap()
         XCTAssertTrue(app.otherElements["memoryEmptyState"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["addMemory"].isHittable)
+        app.buttons["addMemory"].tap()
+        XCTAssertTrue(app.textViews["memoryNoteInput"].waitForExistence(timeout: 10))
+        app.buttons["キャンセル"].tap()
+        assertFreshAddButton("addMemory", in: app)
         capture(app, "first-launch-memory")
         app.buttons["tab-Calendar"].tap()
         app.buttons["addEvent"].tap()
@@ -39,6 +47,20 @@ final class HourUITests: XCTestCase {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "サンプル：")).firstMatch.exists)
         app.buttons["tab-memory"].tap()
         XCTAssertTrue(app.otherElements["memoryEmptyState"].waitForExistence(timeout: 10))
+    }
+
+    private func assertFreshAddButton(_ identifier: String, in app: XCUIApplication) {
+        let button = app.buttons[identifier]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        XCTAssertTrue(button.isHittable)
+        XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+        XCTAssertGreaterThan(button.frame.midX, app.frame.midX)
+        XCTAssertLessThan(button.frame.maxY, app.buttons["tab-memory"].frame.minY)
+        guard let image = UIImage(data: button.screenshot().pngRepresentation)?.cgImage else {
+            XCTFail("The empty-state Add button must render"); return
+        }
+        XCTAssertLessThan(imageLuminance(image), 0.7, "The Add button must be visibly filled")
     }
 
     func testSettingsPreviewsAndChoicesPersist() {
