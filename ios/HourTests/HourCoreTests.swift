@@ -91,19 +91,22 @@ final class HourCoreTests: XCTestCase {
         var item = Milestone(title: "記念日", date: start, frequency: .monthly)
         XCTAssertTrue(item.occurs(on: date(2027, 1, 12), calendar: calendar))
         XCTAssertFalse(item.occurs(on: date(2027, 1, 13), calendar: calendar))
-        XCTAssertEqual(item.caption(on: date(2027, 1, 12), calendar: calendar), "♡ 記念日 · 944日")
+        XCTAssertEqual(item.caption(on: date(2027, 1, 12), calendar: calendar), "記念日 · 945日目")
+        XCTAssertEqual(item.caption(on: start, calendar: calendar), "記念日 · 1日目")
+        let thousandthDay = calendar.date(byAdding: .day, value: 999, to: start)!
+        XCTAssertEqual(item.caption(on: thousandthDay, calendar: calendar), "記念日 · 1,000日目")
         item.countMonths = true
-        XCTAssertEqual(item.caption(on: date(2027, 1, 12), calendar: calendar), "♡ 記念日 · 31ヶ月")
+        XCTAssertEqual(item.caption(on: date(2027, 1, 12), calendar: calendar), "記念日 · 31ヶ月")
         item.frequency = .yearly
         XCTAssertFalse(item.occurs(on: date(2027, 1, 12), calendar: calendar))
         XCTAssertTrue(item.occurs(on: date(2027, 6, 12), calendar: calendar))
-        XCTAssertEqual(item.caption(on: date(2027, 6, 12), calendar: calendar), "♡ 記念日 · 3周年")
+        XCTAssertEqual(item.caption(on: date(2027, 6, 12), calendar: calendar), "記念日 · 3周年")
     }
 
     func testMonthlyMilestoneClampsMonthEndAndWidgetUsesNextMonth() throws {
         let item = Milestone(title: "月末", date: date(2027, 1, 31), countMonths: true, frequency: .monthly)
         XCTAssertTrue(item.occurs(on: date(2027, 2, 28), calendar: calendar))
-        XCTAssertEqual(item.caption(on: date(2027, 2, 28), calendar: calendar), "♡ 月末 · 1ヶ月")
+        XCTAssertEqual(item.caption(on: date(2027, 2, 28), calendar: calendar), "月末 · 1ヶ月")
         XCTAssertFalse(item.occurs(on: date(2027, 3, 28), calendar: calendar))
         let snapshot = WidgetSnapshot(themeIndex: 0, dark: false, events: [], milestones: [item], memory: nil)
         XCTAssertEqual(snapshot.nextMilestone(from: date(2027, 2, 1), calendar: calendar)?.date, date(2027, 2, 28))
@@ -390,7 +393,7 @@ final class HourCoreTests: XCTestCase {
         XCTAssertTrue(birthday.occurs(on: date(2027, 2, 28), calendar: calendar))
         XCTAssertFalse(birthday.occurs(on: date(2028, 2, 28), calendar: calendar))
         XCTAssertTrue(birthday.occurs(on: date(2028, 2, 29), calendar: calendar))
-        XCTAssertEqual(birthday.caption(on: date(2027, 2, 28), calendar: calendar), "🎂 誕生日 · 3歳")
+        XCTAssertEqual(birthday.caption(on: date(2027, 2, 28), calendar: calendar), "誕生日 · 3歳")
     }
 
     func testInvalidRecurrenceAndDetailsRejected() {

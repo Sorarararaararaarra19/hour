@@ -182,20 +182,20 @@ struct Milestone: Codable, Identifiable, Equatable {
 
     func caption(on day: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: day))
-        if birthday { return "🎂 \(title) · \(calendar.component(.year, from: day) - calendar.component(.year, from: date))歳" }
-        if frequency == .yearly { return "♡ \(title) · \(calendar.component(.year, from: day) - calendar.component(.year, from: date))周年" }
+        if birthday { return "\(title) · \(calendar.component(.year, from: day) - calendar.component(.year, from: date))歳" }
+        if frequency == .yearly { return "\(title) · \(calendar.component(.year, from: day) - calendar.component(.year, from: date))周年" }
         if frequency == .monthly {
             if countMonths {
                 let months = (calendar.component(.year, from: day) - calendar.component(.year, from: date)) * 12
                     + calendar.component(.month, from: day) - calendar.component(.month, from: date)
-                return "♡ \(title) · \(months)ヶ月"
+                return "\(title) · \(months)ヶ月"
             }
             let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: day)).day ?? 0
-            return "♡ \(title) · \(days)日"
+            return "\(title) · \((days + 1).formatted(.number.locale(Locale(identifier: "ja_JP"))))日目"
         }
-        if countMonths { return "♡ \(title) · \(parts.year ?? 0)年\(parts.month ?? 0)ヶ月目" }
+        if countMonths { return "\(title) · \(parts.year ?? 0)年\(parts.month ?? 0)ヶ月目" }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: day)).day ?? 0
-        return "♡ \(title) · \(days + 1)日目"
+        return "\(title) · \((days + 1).formatted(.number.locale(Locale(identifier: "ja_JP"))))日目"
     }
 
     static func decode(_ value: String) -> [Milestone] {

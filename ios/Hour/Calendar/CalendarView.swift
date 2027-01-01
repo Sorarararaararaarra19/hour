@@ -154,9 +154,18 @@ struct CalendarView: View {
         let inMonth = calendar.isDate(day, equalTo: displayedMonth, toGranularity: .month)
         let available = (0..<2).filter { lane in !bands.contains { $0.lane == lane } }
         let singles = entries.filter { !MonthCalendar.isMultiDay($0, calendar: calendar) }
-        let shown = Array(singles.prefix(available.count))
         let items = milestones(on: day)
-        let overflow = max(0, entries.count - bands.count - shown.count)
+        // Keep special days visible before single-day events where the band lanes allow it.
+        let shownMilestones = Array(items.prefix(available.count))
+        let shown = Array(singles.prefix(available.count - shownMilestones.count))
+        let eventOverflow = max(0, entries.count - bands.count - shown.count)
+        let milestoneOverflow = items.count - shownMilestones.count
+        let overflow = eventOverflow + milestoneOverflow
+        let milestoneSummary = items.map(\.title).joined(separator: "、")
+        let overflowSummary = [
+            eventOverflow > 0 ? "表示しきれない予定\(eventOverflow)件" : nil,
+            milestoneOverflow > 0 ? "表示しきれない記念日・誕生日\(milestoneOverflow)件" : nil
+        ].compactMap { $0 }.joined(separator: "、")
         // Both event lanes and the overflow line are reserved for EVERY cell.
         // Row height does not depend on event count, bands, or anniversaries.
         let height = dayNumberHeight + 2 * monthBandHeight + 14
@@ -177,19 +186,21 @@ struct CalendarView: View {
                     }
                 ForEach(0..<2) { lane in
                     Group {
-                        if let index = available.firstIndex(of: lane), index < shown.count {
-                            Text(shown[index].title).font(typography.font(.caption2)).lineLimit(1)
+                        if let index = available.firstIndex(of: lane), index < shownMilestones.count {
+                            MilestoneLabel(title: shownMilestones[index].title)
+                                .font(typography.font(.caption2)).lineLimit(1).minimumScaleFactor(0.6)
+                                .foregroundStyle(theme.green)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 2)
-                                .background(eventColor(shown[index]).opacity(0.2), in: RoundedRectangle(cornerRadius: 3))
-                        } else if let index = available.firstIndex(of: lane), index == shown.count, let item = items.first {
-                            Text(item.title).font(typography.font(.caption2)).lineLimit(1)
+                                .background(theme.green.opacity(0.14), in: RoundedRectangle(cornerRadius: 3))
+                        } else if let index = available.firstIndex(of: lane), index - shownMilestones.count < shown.count {
+                            let event = shown[index - shownMilestones.count]
+                            Text(event.title).font(typography.font(.caption2)).lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 2)
-                                .background(theme.rust.opacity(0.14), in: RoundedRectangle(cornerRadius: 3))
+                                .background(eventColor(event).opacity(0.2), in: RoundedRectangle(cornerRadius: 3))
                         } else { Color.clear }
                     }.frame(height: monthBandHeight - 2).padding(.vertical, 1).padding(.horizontal, 2)
                 }
                 HStack(spacing: 2) {
-                    if !items.isEmpty { Image(systemName: "heart").font(.system(size: 9)) }
                     if overflow > 0 { Text("+\(overflow)件").font(.system(size: 9)).lineLimit(1).minimumScaleFactor(0.5) }
                 }.foregroundStyle(theme.muted).frame(height: 14)
             }
@@ -201,8 +212,8 @@ struct CalendarView: View {
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityIdentifier("day-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
-            .accessibilityLabel("\(day.formatted(.dateTime.year().month().day().weekday())), 予定\(entries.count)件")
-            .accessibilityValue(overflow > 0 ? "表示しきれない予定\(overflow)件" : "")
+            .accessibilityLabel("\(day.formatted(.dateTime.year().month().day().weekday())), 予定\(entries.count)件" + (items.isEmpty ? "" : "、記念日・誕生日：\(milestoneSummary)"))
+            .accessibilityValue(overflowSummary)
             .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
     @ViewBuilder
@@ -259,7 +270,11 @@ struct CalendarView: View {
                     .font(typography.font(.headline)).accessibilityAddTraits(.isHeader)
                 Spacer(); Text("\(entries.count)件").font(typography.font(.caption)).foregroundStyle(theme.muted)
             }.padding(.top, 6)
-            ForEach(milestones(on: selectedDay)) { Text($0.caption(on: selectedDay, calendar: calendar)).foregroundStyle(theme.green) }
+            ForEach(milestones(on: selectedDay)) { item in
+                MilestoneLabel(title: item.caption(on: selectedDay, calendar: calendar))
+                    .font(typography.font(.subheadline)).foregroundStyle(theme.green)
+                    .accessibilityIdentifier("calendarMilestoneCaption")
+            }
             if entries.isEmpty { Text("予定はありません。").font(typography.font(.subheadline)).foregroundStyle(theme.muted).padding(.vertical, 12) }
             ForEach(entries) { event in eventRow(event); HourRule() }
         }
@@ -304,7 +319,11 @@ struct CalendarView: View {
                         .accessibilityIdentifier("weekDay-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
                     VStack(alignment: .leading, spacing: 2) {
                         let rows = store.events(on: day, calendar: calendar)
-                        ForEach(milestones(on: day)) { Text($0.caption(on: day, calendar: calendar)).font(typography.font(.caption)).foregroundStyle(theme.green) }
+                        ForEach(milestones(on: day)) { item in
+                            MilestoneLabel(title: item.caption(on: day, calendar: calendar))
+                                .font(typography.font(.caption)).foregroundStyle(theme.green)
+                                .accessibilityIdentifier("calendarMilestoneCaption")
+                        }
                         if rows.isEmpty { Text("予定なし").font(typography.font(.subheadline)).foregroundStyle(theme.muted).padding(.vertical, 16) }
                         ForEach(rows) { eventRow($0, compact: true) }
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -328,7 +347,11 @@ struct CalendarView: View {
                     }.buttonStyle(.plain)
                 }
             }
-            ForEach(milestones(on: selectedDay)) { Text($0.caption(on: selectedDay, calendar: calendar)).font(typography.font(.subheadline)).foregroundStyle(theme.green) }
+            ForEach(milestones(on: selectedDay)) { item in
+                MilestoneLabel(title: item.caption(on: selectedDay, calendar: calendar))
+                    .font(typography.font(.subheadline)).foregroundStyle(theme.green)
+                    .accessibilityIdentifier("calendarMilestoneCaption")
+            }
             let entries = store.events(on: selectedDay, calendar: calendar)
             let allDay = entries.filter { $0.allDay == true }
             if !allDay.isEmpty {
@@ -512,5 +535,22 @@ struct MonthJumpView: View {
                 }
             }
         }.padding(.vertical, 8).accessibilityLabel("\(String(year))年\(month)月へ移動")
+    }
+}
+
+// Use one monochrome, outline symbol for both anniversaries and birthdays.
+// The icon is decorative and stays attached to its title in every presentation.
+struct MilestoneLabel: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "balloon")
+                .imageScale(.small)
+                .accessibilityHidden(true)
+            Text(title)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title)
     }
 }

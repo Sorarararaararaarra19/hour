@@ -342,6 +342,7 @@ struct MilestoneSettingsView: View {
 
 struct MilestoneEditorView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.hourPalette) private var theme
     @State var item: Milestone
     let onSave: (Milestone) -> Void
     private let calendar = MonthCalendar.gregorian()
@@ -361,7 +362,7 @@ struct MilestoneEditorView: View {
                         }.pickerStyle(.segmented)
                         if item.frequency == .monthly {
                             Picker("毎月の表示", selection: $item.countMonths) {
-                                Text("経過日数").tag(false)
+                                Text("日数（○日目）").tag(false)
                                 Text("○ヶ月").tag(true)
                             }.pickerStyle(.segmented)
                         } else { LabeledContent("表示形式", value: "○周年") }
@@ -370,7 +371,10 @@ struct MilestoneEditorView: View {
                 Section("カレンダーでの表示例") {
                     let preview = previewDate
                     Text(preview.formatted(date: .abbreviated, time: .omitted))
-                    Text(item.caption(on: preview, calendar: calendar)).font(.headline)
+                    MilestoneLabel(title: item.caption(on: preview, calendar: calendar))
+                        .font(.headline)
+                        .foregroundStyle(theme.green)
+                        .accessibilityIdentifier("milestonePreviewCaption")
                 }
             }
             .listStyle(.plain).scrollContentBackground(.hidden)

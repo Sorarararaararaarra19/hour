@@ -125,6 +125,26 @@ final class HourUITests: XCTestCase {
         settings.tap()
         XCTAssertFalse(app.staticTexts["架空の誕生日"].exists)
         XCTAssertTrue(app.staticTexts["架空の記念日"].exists)
+
+        // Reopen Calendar with the saved anniversary and verify all three presentations.
+        app.terminate(); app.launch()
+        let today = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        let cell = app.buttons["day-\(today.year!)-\(today.month!)-\(today.day!)"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 10))
+        XCTAssertTrue(cell.label.contains("架空の記念日"))
+        cell.tap()
+        capture(app, "calendar-month-milestone")
+        let caption = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@", "calendarMilestoneCaption", "架空の記念日"
+        )).firstMatch
+        XCTAssertTrue(caption.waitForExistence(timeout: 10))
+        XCTAssertFalse(caption.label.contains("♡"))
+        for mode in ["週", "日"] {
+            app.buttons["calendarMode-" + mode].tap()
+            XCTAssertTrue(caption.waitForExistence(timeout: 10))
+            XCTAssertFalse(caption.label.contains("♡"))
+            capture(app, "calendar-milestone-" + mode)
+        }
     }
 
     func testAddWishThenCreateLinkedEvent() {
