@@ -6,6 +6,47 @@ import XCTest
 #endif
 
 final class LibraryStorageTests: XCTestCase {
+    func testLinkedMemoryPreservesSnapshotPhotoAndRelationsAcrossBackupAndEventDeletion() throws {
+        let disk = storage()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let wish = WishEntry(title: "架空のカフェ")
+        var event = HourEvent(title: wish.title, start: start, end: start.addingTimeInterval(3600),
+                              place: "架空の場所", wishID: wish.id)
+        let source = MemoryEventSource(event: event)
+        let memory = MemoryEntry(date: start, note: "架空の出来事", eventSource: source)
+        var library = HourLibrary(events: [event], wishes: [wish])
+        library = try disk.savingMemory(memory, photo: .replace(photo), editing: false, in: library)
+        let photoURL = try XCTUnwrap(disk.photoURL(for: library.memories[0]))
+        XCTAssertEqual(try disk.load()?.memories[0].eventSource, source)
+        event.title = "後から変更"
+        library = try disk.savingEvent(event, editing: true, in: library)
+        library = try disk.deletingEvent(event.id, in: library)
+        library = try disk.deletingWish(wish.id, in: library)
+        XCTAssertEqual(library.memories.first?.eventSource?.title, "架空のカフェ")
+        XCTAssertEqual(try Data(contentsOf: photoURL), photo)
+        let target = storage()
+        let restored = try target.restoring(disk.backup(of: library), into: HourLibrary())
+        XCTAssertEqual(restored.memories.first?.eventSource, source)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(target.photoURL(for: restored.memories[0]))), photo)
+    }
+
+    func testDuplicateLinkedMemoryFailsWithoutChangingArchiveOrPhotos() throws {
+        let disk = storage()
+        let event = HourEvent(title: "架空の予定", start: Date(), end: Date().addingTimeInterval(3600))
+        let source = MemoryEventSource(event: event)
+        let entry = MemoryEntry(date: event.start, note: "記録", eventSource: source)
+        let library = try disk.savingMemory(entry, photo: .replace(photo), editing: false, in: HourLibrary(events: [event]))
+        let bytes = try Data(contentsOf: disk.archiveURL)
+        let photos = try FileManager.default.contentsOfDirectory(atPath: disk.photosURL.path)
+        let duplicate = MemoryEntry(date: event.start, note: "重複", eventSource: source)
+        XCTAssertThrowsError(try disk.savingMemory(duplicate, photo: .replace(photo), editing: false, in: library))
+        XCTAssertEqual(try Data(contentsOf: disk.archiveURL), bytes)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: disk.photosURL.path), photos)
+        var edit = library.memories[0]
+        edit.note = "編集済み"
+        XCTAssertEqual(try disk.savingMemory(edit, photo: .keep, editing: true, in: library).memories[0].note, "編集済み")
+    }
+
     func testFreshLibraryIsPersistedEmptyAndNeverReSeeded() throws {
         let disk = storage()
         XCTAssertEqual(try disk.loadOrCreateEmpty(), HourLibrary())

@@ -8,6 +8,59 @@ import SwiftUI
 #endif
 
 final class HourCoreTests: XCTestCase {
+    func testNotificationPlanUsesGlobalTimingAndExcludesPastOrDisabledEvents() {
+        let now = date(2027, 1, 6, 10)
+        let event = HourEvent(title: "架空のランチ", start: date(2027, 1, 6, 11), end: date(2027, 1, 6, 13))
+        let items = HourNotificationPlan.items(events: [event], enabled: true, minutes: 30, now: now, calendar: calendar)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first?.fireDate, date(2027, 1, 6, 10, 30))
+        XCTAssertTrue(HourNotificationPlan.items(events: [event], enabled: false, minutes: 30, now: now, calendar: calendar).isEmpty)
+        XCTAssertTrue(HourNotificationPlan.items(events: [event], enabled: true, minutes: 60, now: now, calendar: calendar).isEmpty)
+        XCTAssertEqual(HourNotificationPlan.items(events: [event], enabled: true, minutes: -1, now: now, calendar: calendar).first?.fireDate,
+                       date(2027, 1, 6, 10, 50))
+    }
+
+    func testNotificationPlanAllDayUsesLocalNineAndSkipsPastDelivery() {
+        let event = HourEvent(title: "架空の休日", start: date(2027, 1, 6), end: date(2027, 1, 8), allDay: true)
+        let items = HourNotificationPlan.items(events: [event], enabled: true, minutes: 30,
+                                                now: date(2027, 1, 6, 8), calendar: calendar)
+        XCTAssertEqual(items.first?.fireDate, date(2027, 1, 6, 9))
+        XCTAssertTrue(HourNotificationPlan.items(events: [event], enabled: true, minutes: 30,
+                                                now: date(2027, 1, 6, 10), calendar: calendar).isEmpty)
+    }
+
+    func testNotificationPlanCapsSortedQueueAndExcludesDeletedOccurrences() {
+        let now = date(2027, 1, 1)
+        let event = HourEvent(title: "架空の毎日", start: date(2027, 1, 1, 12), end: date(2027, 1, 1, 13),
+                              recurrence: EventRecurrence(kind: .daily), excludedOccurrenceIndices: [1])
+        let items = HourNotificationPlan.items(events: [event], enabled: true, minutes: 10, now: now, calendar: calendar)
+        XCTAssertEqual(items.count, 60)
+        XCTAssertEqual(Set(items.map(\.id)).count, 60)
+        XCTAssertEqual(items.first?.fireDate, date(2027, 1, 1, 11, 50))
+        XCTAssertEqual(items[1].fireDate, date(2027, 1, 3, 11, 50))
+        XCTAssertEqual(items.map(\.fireDate), items.map(\.fireDate).sorted())
+        let far = HourEvent(title: "架空の来年", start: date(2028, 1, 1), end: date(2028, 1, 2))
+        XCTAssertTrue(HourNotificationPlan.items(events: [far], enabled: true, minutes: 0, now: now, calendar: calendar).isEmpty)
+    }
+
+    func testMemorySourceSupportsLegacyArchivesAndStableRescheduledIdentity() throws {
+        let id = UUID()
+        let legacy = Data("{\"id\":\"\(id.uuidString)\",\"date\":0,\"note\":\"以前のメモ\"}".utf8)
+        XCTAssertNil(try JSONDecoder().decode(MemoryEntry.self, from: legacy).eventSource)
+        var event = HourEvent(title: "架空のカフェ", start: date(2027, 1, 6, 11), end: date(2027, 1, 6, 12), place: "架空の場所")
+        let source = MemoryEventSource(event: event)
+        event.title = "変更後の予定"
+        event.start = date(2027, 1, 7, 11)
+        event.end = date(2027, 1, 7, 12)
+        XCTAssertTrue(source.matches(event))
+        XCTAssertEqual(source.title, "架空のカフェ")
+        event.recurrence = EventRecurrence(kind: .daily)
+        let recurringSource = MemoryEventSource(event: event)
+        let next = try XCTUnwrap(event.nextOccurrence(after: date(2027, 1, 8), calendar: calendar))
+        XCTAssertFalse(recurringSource.matches(next))
+        XCTAssertFalse(recurringSource.representsSameOccurrence(as: MemoryEventSource(event: next)))
+    }
+
     func testJapaneseDisplayDatesUseGregorianYearAndShortWeekday() {
         var foreign = calendar
         foreign.locale = Locale(identifier: "en_US")

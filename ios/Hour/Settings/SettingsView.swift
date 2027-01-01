@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
+import UserNotifications
 
 struct SettingsView: View {
     var presented = false
@@ -86,12 +87,41 @@ private struct CalendarSettingsView: View {
     }
 }
 private struct NotificationSettingsView: View {
+    @EnvironmentObject private var notifications: HourNotificationService
+    @EnvironmentObject private var store: EventStore
+    @Environment(\.openURL) private var openURL
     @AppStorage("hour.notificationsEnabled", store: HourPreferences.defaults) private var enabled = false
+    @AppStorage("hour.notificationMinutes", store: HourPreferences.defaults) private var minutes = 10
+    @State private var requesting = false
     var body: some View {
         List {
-            Toggle("通知を受け取る", isOn: $enabled)
-            Text("アプリ全体の通知をまとめて設定します。通知配信は準備中です。")
+            Toggle("通知を受け取る", isOn: $enabled).disabled(requesting).accessibilityIdentifier("notificationsEnabled")
+            if enabled {
+                Picker("通知するタイミング", selection: $minutes) {
+                    ForEach(HourNotificationPlan.leadMinutes, id: \.self) { value in
+                        Text(value == 0 ? "開始時刻" : "\(value)分前").tag(value)
+                    }
+                }
+                if notifications.status == .notDetermined {
+                    Button("iPhoneの通知を許可する") {
+                        requesting = true
+                        Task {
+                            _ = await notifications.requestPermission()
+                            requesting = false
+                            notifications.refresh(events: store.loadError == nil ? store.events : [],
+                                                  enabled: enabled, minutes: minutes)
+                        }
+                    }.disabled(requesting)
+                } else if notifications.status == .denied {
+                    Button("iPhoneの設定を開く") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                    Text("iPhone側で通知が許可されていません。")
+                }
+                Text("時刻付きの予定は選んだタイミング、終日の予定は当日の9:00に通知します。記念日・誕生日の通知は今後対応します。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Text("アプリ全体で一括設定します。直近90日以内・最大60件を予約し、アプリを開いたときや予定を変更したときに更新します。")
                 .font(.footnote).foregroundStyle(.secondary)
+            if let message = notifications.errorMessage { Text(message).foregroundStyle(.red) }
         }.listStyle(.plain).navigationTitle("通知")
     }
 }

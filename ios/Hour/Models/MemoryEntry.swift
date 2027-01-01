@@ -5,12 +5,19 @@ struct MemoryEntry: Codable, Identifiable, Equatable {
     var date: Date
     var note: String
     var photoFilename: String?
+    // Optional snapshot: old v1 archives remain readable, and deleting or
+    // changing a plan must never rewrite the memory of what happened.
+    var eventSource: MemoryEventSource? = nil
 
     func validated() throws -> MemoryEntry {
         var result = self
         result.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         guard result.note.count <= 5000 else { throw LibraryError.noteTooLong }
         guard !result.note.isEmpty || result.photoFilename != nil else { throw LibraryError.emptyMemory }
+        if let source = eventSource {
+            guard !source.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  source.title.count <= 100, (source.place?.count ?? 0) <= 150 else { throw HourError.invalidDetails }
+        }
         if let name = result.photoFilename {
             let simple = name == id.uuidString + ".jpg"
             let revision = name.hasPrefix(id.uuidString + "-") && name.hasSuffix(".jpg") &&
@@ -18,6 +25,32 @@ struct MemoryEntry: Codable, Identifiable, Equatable {
             guard simple || revision else { throw LibraryError.invalidPhoto }
         }
         return result
+    }
+}
+
+struct MemoryEventSource: Codable, Equatable {
+    var eventID: UUID
+    // Single events keep their identity when rescheduled. A recurring series
+    // has a separate memory for each occurrence.
+    var occurrenceStart: Date?
+    var title: String
+    var place: String?
+    var wishID: UUID?
+
+    init(event: HourEvent) {
+        eventID = event.id
+        occurrenceStart = event.isRecurring ? event.start : nil
+        title = event.title
+        place = event.place
+        wishID = event.wishID
+    }
+
+    func matches(_ event: HourEvent) -> Bool {
+        eventID == event.id && (occurrenceStart == nil || occurrenceStart == event.start)
+    }
+
+    func representsSameOccurrence(as other: MemoryEventSource) -> Bool {
+        eventID == other.eventID && occurrenceStart == other.occurrenceStart
     }
 }
 
@@ -238,7 +271,7 @@ enum HourColorPalette {
 
 enum LibraryError: LocalizedError {
     case emptyMemory, noteTooLong, invalidPhoto, photoTooLarge, missingRecord
-    case unsupportedVersion, duplicateID, missingPhoto, invalidBackup, backupTooLarge
+    case unsupportedVersion, duplicateID, missingPhoto, invalidBackup, backupTooLarge, duplicateEventMemory
     var errorDescription: String? {
         switch self {
         case .emptyMemory: return "写真かメモを追加してください。"
@@ -248,6 +281,7 @@ enum LibraryError: LocalizedError {
         case .missingRecord: return "編集するデータが見つかりませんでした。"
         case .unsupportedVersion: return "この保存データの形式には対応していません。"
         case .duplicateID: return "保存データのIDが重複しています。"
+        case .duplicateEventMemory: return "この予定の思い出は保存済みです。「思い出を見る」から開いてください。"
         case .missingPhoto: return "保存済みの写真が見つかりません。"
         case .invalidBackup: return "hourのバックアップファイルを読み込めません。"
         case .backupTooLarge: return "バックアップ容量が上限を超えています。"

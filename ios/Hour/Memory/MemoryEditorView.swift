@@ -23,10 +23,12 @@ struct MemoryEditorView: View {
     @State private var errorMessage: String?
     @State private var confirmingDelete = false
     private let original: MemoryEntry?
+    private let eventSource: MemoryEventSource?
 
-    init(entry: MemoryEntry? = nil, initialDate: Date = Date()) {
+    init(entry: MemoryEntry? = nil, initialDate: Date = Date(), sourceEvent: HourEvent? = nil) {
         original = entry
-        _date = State(initialValue: entry?.date ?? initialDate)
+        eventSource = entry?.eventSource ?? sourceEvent.map { MemoryEventSource(event: $0) }
+        _date = State(initialValue: entry?.date ?? sourceEvent?.start ?? initialDate)
         _note = State(initialValue: entry?.note ?? "")
     }
 
@@ -38,6 +40,14 @@ struct MemoryEditorView: View {
     var body: some View {
         NavigationStack {
             HourPage {
+                if let eventSource {
+                    Text(eventSource.title).font(typography.font(.title2).weight(.semibold))
+                        .accessibilityIdentifier("memorySourceTitle")
+                    if let place = eventSource.place, !place.isEmpty {
+                        Label(place, systemImage: "mappin.and.ellipse")
+                    }
+                    HourRule()
+                }
                 DatePicker("日付", selection: $date, displayedComponents: .date)
                     .datePickerStyle(.compact).frame(minHeight: 44).accessibilityIdentifier("memoryEntryDate")
                 HourRule()
@@ -136,7 +146,8 @@ struct MemoryEditorView: View {
 
     private func save() {
         do {
-            let entry = MemoryEntry(id: original?.id ?? UUID(), date: date, note: note, photoFilename: original?.photoFilename)
+            let entry = MemoryEntry(id: original?.id ?? UUID(), date: date, note: note,
+                                    photoFilename: original?.photoFilename, eventSource: eventSource)
             let change: PhotoChange = replacement.map { .replace($0) } ?? (removed ? .remove : .keep)
             try store.saveMemory(entry, photo: change, editing: original != nil)
             dismiss()

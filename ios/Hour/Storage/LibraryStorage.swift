@@ -185,6 +185,10 @@ struct LibraryStorage {
         var entry = entry
         let old = library.memories.first(where: { $0.id == entry.id })
         guard !editing || old != nil else { throw LibraryError.missingRecord }
+        if let source = entry.eventSource,
+           library.memories.contains(where: { $0.id != entry.id && $0.eventSource?.representsSameOccurrence(as: source) == true }) {
+            throw LibraryError.duplicateEventMemory
+        }
         var newPhoto: URL?
         switch photo {
         case .keep: entry.photoFilename = old?.photoFilename

@@ -128,6 +128,9 @@ struct MemoryListView: View {
     private func caption(_ entry: MemoryEntry, compact: Bool) -> some View {
         NavigationLink(value: entry.id) {
             VStack(alignment: .leading, spacing: 8) {
+                if let source = entry.eventSource {
+                    Text(source.title).font(typography.font(.headline)).lineLimit(2)
+                }
                 Text(entry.note.isEmpty ? "写真の記録" : entry.note)
                     .font(typography.font(.body)).lineLimit(compact ? 2 : nil).fixedSize(horizontal: false, vertical: true)
 

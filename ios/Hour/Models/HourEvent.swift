@@ -207,3 +207,41 @@ enum HourError: LocalizedError {
         }
     }
 }
+
+/// A bounded, deterministic queue. Rebuilt on edits, preference changes and
+/// foregrounding; no network or per-event notification fields are required.
+enum HourNotificationPlan {
+    struct Item: Equatable, Identifiable {
+        let id: String
+        let title: String
+        let fireDate: Date
+    }
+    static let prefix = "hour.event."
+    static let leadMinutes = [0, 10, 30, 60]
+
+    static func items(events: [HourEvent], enabled: Bool, minutes: Int, now: Date,
+                      calendar: Calendar) -> [Item] {
+        guard enabled else { return [] }
+        let lead = leadMinutes.contains(minutes) ? minutes : 10
+        let horizon = calendar.date(byAdding: .day, value: 90, to: now) ?? now
+        var items: [Item] = []
+        for event in events {
+            let allDay = event.allDay == true
+            var cursor = allDay ? calendar.startOfDay(for: now) : now.addingTimeInterval(Double(lead) * 60)
+            for _ in 0..<60 {
+                guard let occurrence = event.nextOccurrence(after: cursor, calendar: calendar),
+                      occurrence.start <= horizon else { break }
+                let fireDate = allDay
+                    ? calendar.date(bySettingHour: 9, minute: 0, second: 0, of: occurrence.start)
+                    : occurrence.start.addingTimeInterval(-Double(lead) * 60)
+                if let fireDate, fireDate > now {
+                    items.append(Item(id: prefix + event.id.uuidString + "." + String(occurrence.start.timeIntervalSince1970),
+                                      title: occurrence.title, fireDate: fireDate))
+                }
+                guard event.isRecurring else { break }
+                cursor = occurrence.start.addingTimeInterval(1)
+            }
+        }
+        return Array(items.sorted { $0.fireDate == $1.fireDate ? $0.id < $1.id : $0.fireDate < $1.fireDate }.prefix(60))
+    }
+}

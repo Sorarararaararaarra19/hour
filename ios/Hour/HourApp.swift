@@ -1,9 +1,13 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
 @main
 struct HourApp: App {
     @StateObject private var store = EventStore()
+    @StateObject private var notifications = HourNotificationService()
+    @AppStorage("hour.notificationsEnabled", store: HourPreferences.defaults) private var notificationsEnabled = false
+    @AppStorage("hour.notificationMinutes", store: HourPreferences.defaults) private var notificationMinutes = 10
     @AppStorage("hour.theme", store: HourPreferences.defaults) private var themeIndex = 0
     @AppStorage("hour.dark", store: HourPreferences.defaults) private var dark = false
     @AppStorage("hour.themeHex", store: HourPreferences.defaults) private var themeHex = -1
@@ -27,6 +31,7 @@ struct HourApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(store)
+                .environmentObject(notifications)
                 .environment(\.hourPalette, palette)
                 .tint(palette.green)
                 .hourAppearance()
@@ -35,14 +40,21 @@ struct HourApp: App {
                 .font(typography.font(.body))
                 .environment(\.locale, Locale(identifier: "ja_JP"))
                 .environment(\.calendar, MonthCalendar.gregorian(firstWeekday: firstWeekday))
-                .onChange(of: store.library, initial: true) { _, _ in updateWidgets() }
+                .onChange(of: store.library, initial: true) { _, _ in updateWidgets(); updateNotifications() }
+                .onChange(of: notificationsEnabled) { _, _ in updateNotifications() }
+                .onChange(of: notificationMinutes) { _, _ in updateNotifications() }
                 .onChange(of: themeIndex) { _, _ in updateWidgets() }
                 .onChange(of: themeHex) { _, _ in updateWidgets() }
                 .onChange(of: appearance) { _, _ in updateWidgets() }
                 .onChange(of: dark) { _, _ in updateWidgets() }
                 .onChange(of: milestones) { _, _ in updateWidgets() }
-                .onChange(of: scenePhase) { _, phase in if phase == .active { updateWidgets() } }
+                .onChange(of: scenePhase) { _, phase in if phase == .active { updateWidgets(); updateNotifications() } }
         }
+    }
+
+    private func updateNotifications() {
+        notifications.refresh(events: store.loadError == nil ? store.events : [],
+                              enabled: notificationsEnabled, minutes: notificationMinutes)
     }
 
     private func updateWidgets() {
@@ -57,5 +69,69 @@ struct HourApp: App {
     }
     private var palette: HourPalette {
         HourPalette(index: themeIndex, customHex: (0...0xffffff).contains(themeHex) ? UInt32(themeHex) : nil)
+    }
+}
+
+@MainActor
+final class HourNotificationService: ObservableObject {
+    @Published private(set) var status: UNAuthorizationStatus = .notDetermined
+    @Published private(set) var scheduledCount = 0
+    @Published private(set) var errorMessage: String?
+    private var work: Task<Void, Never>?
+    private let center = UNUserNotificationCenter.current()
+
+    func requestPermission() async -> Bool {
+        do {
+            let allowed = try await center.requestAuthorization(options: [.alert, .sound])
+            status = await center.notificationSettings().authorizationStatus
+            return allowed
+        } catch {
+            errorMessage = "通知の許可を確認できませんでした。\(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func refresh(events: [HourEvent], enabled: Bool, minutes: Int) {
+        // Automated UI fixtures must never prompt or schedule real reminders.
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["HOUR_UI_TESTING"] == "1" { return }
+        #endif
+        let previous = work
+        previous?.cancel()
+        work = Task {
+            // Serialize system writes, including an add already in flight,
+            // so a rapid off/edit/on cannot leave an obsolete reminder behind.
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            status = await center.notificationSettings().authorizationStatus
+            guard !Task.isCancelled else { return }
+            let permitted = status == .authorized || status == .provisional || status == .ephemeral
+            let calendar = MonthCalendar.gregorian()
+            let plan = HourNotificationPlan.items(events: events, enabled: enabled && permitted,
+                                                  minutes: minutes, now: Date(), calendar: calendar)
+            let pending = await center.pendingNotificationRequests()
+            guard !Task.isCancelled else { return }
+            let wanted = Set(plan.map(\.id))
+            let obsolete = pending.map(\.identifier).filter { $0.hasPrefix(HourNotificationPlan.prefix) && !wanted.contains($0) }
+            center.removePendingNotificationRequests(withIdentifiers: obsolete)
+            errorMessage = nil
+            scheduledCount = 0
+            for item in plan {
+                guard !Task.isCancelled else { return }
+                let content = UNMutableNotificationContent()
+                content.title = item.title
+                content.body = "予定を確認しましょう。"
+                content.sound = .default
+                var date = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: item.fireDate)
+                date.timeZone = calendar.timeZone
+                let trigger = UNCalendarNotificationTrigger(dateMatching: date, repeats: false)
+                do {
+                    try await center.add(UNNotificationRequest(identifier: item.id, content: content, trigger: trigger))
+                    scheduledCount += 1
+                } catch {
+                    errorMessage = "通知を予約できませんでした。アプリを開き直して再試行できます。"
+                }
+            }
+        }
     }
 }

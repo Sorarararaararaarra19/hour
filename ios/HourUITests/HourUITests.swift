@@ -3,6 +3,47 @@ import UIKit
 import Vision
 
 final class HourUITests: XCTestCase {
+    func testEventBecomesMemoryAndKeepsRelationAfterRelaunch() {
+        executionTimeAllowance = 240
+        let app = launch()
+        app.buttons["addEvent"].tap()
+        app.textFields["eventTitle"].tap()
+        app.textFields["eventTitle"].typeText("架空の思い出連携")
+        app.buttons["saveEvent"].tap()
+        let event = calendarEvent("架空の思い出連携", in: app)
+        XCTAssertTrue(event.waitForExistence(timeout: 10))
+        event.tap()
+        let memory = app.buttons["eventMemory"]
+        XCTAssertTrue(memory.waitForExistence(timeout: 10))
+        for _ in 0..<4 { if memory.isHittable { break }; app.swipeUp() }
+        XCTAssertEqual(memory.label, "思い出を残す")
+        memory.tap()
+        XCTAssertTrue(app.staticTexts["memorySourceTitle"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["memorySourceTitle"].label, "架空の思い出連携")
+        let note = app.textViews["memoryNoteInput"]
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        note.tap(); note.typeText("架空の楽しかった出来事")
+        app.buttons["finishMemoryNote"].tap()
+        app.buttons["saveMemory"].tap()
+        XCTAssertTrue(memory.waitForExistence(timeout: 10))
+        XCTAssertEqual(memory.label, "思い出を見る")
+        memory.tap()
+        XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["memoryNote"].label, "架空の楽しかった出来事")
+        XCTAssertTrue(app.buttons["memorySourceEvent"].exists)
+        capture(app, "linked-event-memory")
+        app.terminate()
+        app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
+        app.launch()
+        event.tap()
+        XCTAssertTrue(memory.waitForExistence(timeout: 10))
+        for _ in 0..<4 { if memory.isHittable { break }; app.swipeUp() }
+        XCTAssertEqual(memory.label, "思い出を見る")
+        memory.tap()
+        XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["memoryNote"].label, "架空の楽しかった出来事")
+    }
+
     func testFreshInstallStartsEmptyAndKeepsFirstEvent() {
         executionTimeAllowance = 240
         let app = XCUIApplication()

@@ -1,4 +1,6 @@
 import SwiftUI
+import EventKit
+import EventKitUI
 
 struct EventDetailView: View {
     @Environment(\.hourPalette) private var theme
@@ -9,6 +11,9 @@ struct EventDetailView: View {
     @AppStorage("hour.tags", store: HourPreferences.defaults) private var tagsJSON = ""
     @State private var editingEvent: EditTarget?
     @State private var showingMapOptions = false
+    @State private var addingMemory = false
+    @State private var showingMemory = false
+    @State private var exportingCalendar = false
     let occurrence: HourEvent
     let onSave: (HourEvent) -> Void
 
@@ -19,6 +24,9 @@ struct EventDetailView: View {
     }
 
     private var original: HourEvent? { store.events.first { $0.id == occurrence.id } }
+    private var linkedMemory: MemoryEntry? {
+        store.memories.first { $0.eventSource?.matches(occurrence) == true }
+    }
     private var event: HourEvent? {
         guard let original else { return nil }
         return original.occurrence(starting: occurrence.start, calendar: MonthCalendar.gregorian()) ?? original
@@ -75,8 +83,20 @@ struct EventDetailView: View {
                         ForEach(urls, id: \.absoluteString) { url in Link(destination: url) { Label(url.host ?? url.absoluteString, systemImage: "link") }.frame(minHeight: 44) }
                     }
                     if let id = event.wishID, let wish = store.wishes.first(where: { $0.id == id }) {
-                        Label(wish.title, systemImage: "star").font(typography.font(.subheadline))
+                        NavigationLink { WishDetailView(id: wish.id) } label: {
+                            Label(wish.title, systemImage: "star").font(typography.font(.subheadline))
+                        }.frame(minHeight: 44)
                     }
+                    HourRule()
+                    Button {
+                        if linkedMemory != nil { showingMemory = true } else { addingMemory = true }
+                    } label: {
+                        Label(linkedMemory == nil ? "思い出を残す" : "思い出を見る", systemImage: "photo.on.rectangle")
+                            .frame(minHeight: 44)
+                    }.disabled(store.loadError != nil).accessibilityIdentifier("eventMemory")
+                    Button { exportingCalendar = true } label: {
+                        Label("カレンダーに書き出す", systemImage: "calendar.badge.plus").frame(minHeight: 44)
+                    }.accessibilityIdentifier("exportEventCalendar")
                 } else { Text("予定が見つかりません。") }
             }
             .navigationTitle("予定の詳細").navigationBarTitleDisplayMode(.inline)
@@ -106,6 +126,53 @@ struct EventDetailView: View {
                 EventEditorView(selectedDay: target.event.start, event: target.event,
                                 editingSingleOccurrence: target.singleOccurrence, onSave: onSave)
             }
+            .sheet(isPresented: $addingMemory) {
+                if let event { MemoryEditorView(sourceEvent: event) }
+            }
+            .sheet(isPresented: $exportingCalendar) {
+                if let event { SystemCalendarExport(event: event) }
+            }
+            .sheet(isPresented: $showingMemory) {
+                NavigationStack {
+                    if let linkedMemory { MemoryDetailView(id: linkedMemory.id) }
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("閉じる") { showingMemory = false } }
+                        }
+                }.hourAppearance()
+            }
         }.hourAppearance()
+    }
+}
+
+/// The system editor performs the final save. This exports one occurrence;
+/// it does not request full calendar access or create a background sync.
+private struct SystemCalendarExport: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
+    let event: HourEvent
+
+    func makeCoordinator() -> Coordinator { Coordinator { dismiss() } }
+    func makeUIViewController(context: Context) -> EKEventEditViewController {
+        let controller = EKEventEditViewController()
+        let eventStore = EKEventStore()
+        controller.eventStore = eventStore
+        let draft = EKEvent(eventStore: eventStore)
+        draft.title = event.title
+        draft.startDate = event.start
+        draft.endDate = event.end
+        draft.isAllDay = event.allDay == true
+        draft.location = event.place
+        draft.notes = event.note
+        draft.url = event.relatedLinks.flatMap { HourLink.urls($0)?.first }
+        // No alarms: notification preferences remain global in hour.
+        draft.alarms = []
+        controller.event = draft
+        controller.editViewDelegate = context.coordinator
+        return controller
+    }
+    func updateUIViewController(_ controller: EKEventEditViewController, context: Context) { }
+    final class Coordinator: NSObject, EKEventEditViewDelegate {
+        let finish: () -> Void
+        init(finish: @escaping () -> Void) { self.finish = finish }
+        func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) { finish() }
     }
 }
