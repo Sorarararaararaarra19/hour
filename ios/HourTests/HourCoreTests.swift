@@ -406,6 +406,15 @@ final class HourCoreTests: XCTestCase {
 
 #if !SWIFT_PACKAGE
 final class AppearanceResourceTests: XCTestCase {
+    @MainActor func testTextSizeAdjustmentUsesOriginalSystemSizeAndClamps() {
+        XCTAssertEqual(HourTextSizing.adjusted(.large, by: 0), .large)
+        XCTAssertEqual(HourTextSizing.adjusted(.large, by: 2), .xxLarge)
+        XCTAssertEqual(HourTextSizing.adjusted(.large, by: -1), .medium)
+        XCTAssertEqual(HourTextSizing.adjusted(.large, by: 99), .xxLarge)
+        XCTAssertEqual(HourTextSizing.adjusted(.xSmall, by: -1), .xSmall)
+        XCTAssertEqual(HourTextSizing.adjusted(.accessibility5, by: 2), .accessibility5)
+    }
+
     @MainActor func testThreeFontChoicesKeepPointSizeAndResolveLegacyPreferences() {
         XCTAssertEqual(HourTypography.systemNames, ["標準", "丸ゴシック", "明朝"])
         let traits = UITraitCollection(preferredContentSizeCategory: .large)

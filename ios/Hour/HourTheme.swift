@@ -359,15 +359,45 @@ extension View {
     func hourTextSize() -> some View { modifier(HourTextSizeModifier()) }
 }
 
+private struct HourBaseTextSizeKey: EnvironmentKey {
+    static let defaultValue: DynamicTypeSize? = nil
+}
+
+extension EnvironmentValues {
+    var hourBaseTextSize: DynamicTypeSize? {
+        get { self[HourBaseTextSizeKey.self] }
+        set { self[HourBaseTextSizeKey.self] = newValue }
+    }
+}
+
+enum HourTextSizing {
+    static func adjusted(_ size: DynamicTypeSize, by adjustment: Int) -> DynamicTypeSize {
+        let values = DynamicTypeSize.allCases.sorted()
+        guard let current = values.firstIndex(of: size) else { return size }
+        return values[max(0, min(values.count - 1, current + max(-1, min(2, adjustment))))]
+    }
+}
+
 private struct HourTextSizeModifier: ViewModifier {
     @AppStorage("hour.textSizeAdjustment", store: HourPreferences.defaults) private var adjustment = 0
+    @Environment(\.dynamicTypeSize) private var inheritedSize
+    @Environment(\.hourBaseTextSize) private var inheritedBase
+    @State private var changedSystemSize: DynamicTypeSize?
+
     func body(content: Content) -> some View {
-        content.transformEnvironment(\.dynamicTypeSize) { size in
-            let values = DynamicTypeSize.allCases.sorted()
-            if let current = values.firstIndex(of: size) {
-                size = values[max(0, min(values.count - 1, current + max(-1, min(2, adjustment))))]
+        // Sheets can retain the presentation-time environment. Observe the preference
+        // locally as well, carrying the original system size to avoid applying twice.
+        let base = changedSystemSize ?? inheritedBase ?? inheritedSize
+        return content
+            .environment(\.hourBaseTextSize, base)
+            .dynamicTypeSize(HourTextSizing.adjusted(base, by: adjustment))
+            .onReceive(NotificationCenter.default.publisher(for: UIContentSizeCategory.didChangeNotification)) { note in
+                let value = note.userInfo?[UIContentSizeCategory.newValueUserInfoKey]
+                let raw = (value as? UIContentSizeCategory)?.rawValue ?? (value as? String)
+                if let raw, let size = DynamicTypeSize.allCases.first(where: { $0.hourContentSize.rawValue == raw }) {
+                    changedSystemSize = size
+                }
             }
-        }
     }
 }
 

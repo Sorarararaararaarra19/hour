@@ -48,7 +48,7 @@ struct SettingsView: View {
             .listStyle(.plain).scrollContentBackground(.hidden).background(theme.paper).foregroundStyle(theme.ink)
             .navigationTitle("設定").navigationBarTitleDisplayMode(.inline)
             .toolbar { if presented { ToolbarItem(placement: .cancellationAction) { Button("閉じる") { dismiss() } } } }
-        }.hourAppearance()
+        }.hourAppearance().hourTextSize()
     }
     private func row<Destination: View>(_ title: String, icon: String, value: String, identifier: String,
                                         @ViewBuilder destination: () -> Destination) -> some View {

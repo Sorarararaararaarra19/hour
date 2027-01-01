@@ -8,6 +8,8 @@ on:
     paths:
       - '.github/workflows/ios-ui-followup.yml'
       - 'ios/HourUITests/HourUITests.swift'
+      - 'ios/Hour/HourTheme.swift'
+      - 'ios/Hour/Settings/**'
   workflow_dispatch:
 
 permissions:
