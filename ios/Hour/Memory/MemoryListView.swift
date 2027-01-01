@@ -45,10 +45,17 @@ struct MemoryListView: View {
                             Button("最新へ戻る") { self.dateFilter = nil }
                         }
                         if let error = store.loadError { Text(error).foregroundStyle(theme.rust) }
-                        if visible.isEmpty { Text("記録はありません。").foregroundStyle(theme.muted) }
+                        if visible.isEmpty, store.loadError == nil {
+                            if store.memories.isEmpty {
+                                HourEmptyState(title: "記録はまだありません。", detail: "右下の＋から写真やメモを残せます。", identifier: "memoryEmptyState")
+                            } else {
+                                Text("この日付以前の記録はありません。")
+                                    .font(typography.font(.subheadline)).foregroundStyle(theme.muted)
+                            }
+                        }
                         ForEach(Array(days.enumerated()), id: \.element) { index, day in
                             VStack(alignment: .leading, spacing: 12) {
-                                Text(HourDateText.date(day, calendar: calendar)).font(typography.font(.headline))
+                                Text(HourDateText.date(day, includeYear: true, calendar: calendar)).font(typography.font(.headline))
                                 ForEach(visible.filter { calendar.isDate($0.date, inSameDayAs: day) }) { entry in
                                     memoryCard(entry)
                                 }

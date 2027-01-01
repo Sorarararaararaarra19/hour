@@ -3,6 +3,44 @@ import UIKit
 import Vision
 
 final class HourUITests: XCTestCase {
+    func testFreshInstallStartsEmptyAndKeepsFirstEvent() {
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchEnvironment["HOUR_UI_TESTING"] = "1"
+        app.launchEnvironment["HOUR_RESET_SAMPLE"] = "1"
+        app.launchEnvironment["HOUR_EMPTY_START"] = "1"
+        app.launch()
+        XCTAssertTrue(app.otherElements["calendarEmptyState"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "サンプル：")).firstMatch.exists)
+        capture(app, "first-launch-calendar")
+        app.buttons["tab-Wish"].tap()
+        XCTAssertTrue(app.otherElements["wishEmptyState"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["wishFilter-all"].exists)
+        XCTAssertTrue(app.buttons["addWish"].isHittable)
+        capture(app, "first-launch-wish")
+        app.buttons["tab-memory"].tap()
+        XCTAssertTrue(app.otherElements["memoryEmptyState"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["addMemory"].isHittable)
+        capture(app, "first-launch-memory")
+        app.buttons["tab-Calendar"].tap()
+        app.buttons["addEvent"].tap()
+        app.textFields["eventTitle"].tap()
+        app.textFields["eventTitle"].typeText("架空の最初の予定")
+        app.buttons["saveEvent"].tap()
+        let event = calendarEvent("架空の最初の予定", in: app)
+        XCTAssertTrue(event.waitForExistence(timeout: 10))
+        app.terminate()
+        app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
+        // Return to the usual fixture mode: the saved library must win over seeding.
+        app.launchEnvironment["HOUR_EMPTY_START"] = nil
+        app.launch()
+        XCTAssertTrue(event.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.otherElements["calendarEmptyState"].exists)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "サンプル：")).firstMatch.exists)
+        app.buttons["tab-memory"].tap()
+        XCTAssertTrue(app.otherElements["memoryEmptyState"].waitForExistence(timeout: 10))
+    }
+
     func testSettingsPreviewsAndChoicesPersist() {
         executionTimeAllowance = 300
         let app = launch()

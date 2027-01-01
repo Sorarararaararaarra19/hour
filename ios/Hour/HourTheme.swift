@@ -224,6 +224,26 @@ struct HourRule: View {
     var body: some View { Rectangle().fill(theme.line).frame(height: 0.5).accessibilityHidden(true) }
 }
 
+struct HourEmptyState: View {
+    @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
+    let title: String
+    let detail: String
+    let identifier: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(typography.font(.subheadline)).foregroundStyle(theme.ink)
+            Text(detail).font(typography.font(.subheadline)).foregroundStyle(theme.muted)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
 struct HourSaveButtonStyle: ButtonStyle {
     @Environment(\.hourPalette) private var theme
     @Environment(\.isEnabled) private var enabled

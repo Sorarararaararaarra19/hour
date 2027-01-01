@@ -19,23 +19,19 @@ struct WishListView: View {
                 GroupHeader().padding(.horizontal, 16)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                filterButton(nil)
-                                ForEach(tags) { item in
-                                    filterButton(item)
+                        if !store.wishes.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    filterButton(nil)
+                                    ForEach(tags) { item in
+                                        filterButton(item)
+                                    }
                                 }
                             }
                         }
                         if let error = store.loadError { Text(error).foregroundStyle(theme.rust) }
-                        if store.wishes.isEmpty {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("まだWishはありません。").font(typography.font(.headline))
-                                Text("お店や行きたい場所、そのリンクを保存できます。")
-                                    .font(typography.font(.subheadline)).foregroundStyle(theme.muted)
-                                Button("最初のWishを追加") { showingEditor = true }
-                                    .frame(minHeight: 44).disabled(store.loadError != nil)
-                            }.padding(.vertical, 24).frame(maxWidth: .infinity, alignment: .leading)
+                        if store.wishes.isEmpty, store.loadError == nil {
+                            HourEmptyState(title: "Wishはまだありません。", detail: "右下の＋から、行きたい場所やリンクを追加できます。", identifier: "wishEmptyState")
                         }
                         ForEach(store.wishes.filter { selectedTag == nil || $0.tag == selectedTag }) { wish in
                             wishCard(wish)

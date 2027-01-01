@@ -73,6 +73,15 @@ struct LibraryStorage {
         return library
     }
 
+    /// A new installation starts empty. Existing archives, including an empty
+    /// archive or a legacy sample library, are never replaced or re-seeded.
+    func loadOrCreateEmpty() throws -> HourLibrary {
+        if let saved = try load() { return saved }
+        let empty = HourLibrary()
+        try save(empty)
+        return empty
+    }
+
     func photoURL(for memory: MemoryEntry) -> URL? {
         guard let valid = try? memory.validated(), let name = valid.photoFilename else { return nil }
         return photosURL.appendingPathComponent(name)

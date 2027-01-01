@@ -6,6 +6,36 @@ import XCTest
 #endif
 
 final class LibraryStorageTests: XCTestCase {
+    func testFreshLibraryIsPersistedEmptyAndNeverReSeeded() throws {
+        let disk = storage()
+        XCTAssertEqual(try disk.loadOrCreateEmpty(), HourLibrary())
+        let bytes = try Data(contentsOf: disk.archiveURL)
+        XCTAssertEqual(try disk.load(), HourLibrary())
+        XCTAssertEqual(try disk.loadOrCreateEmpty(), HourLibrary())
+        XCTAssertEqual(try Data(contentsOf: disk.archiveURL), bytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.photosURL.path))
+    }
+
+    func testInitializationPreservesLegacySamplesAndPhotoBytes() throws {
+        let disk = storage()
+        let original = try disk.seed(SampleData.library(), photo: photo)
+        let bytes = try Data(contentsOf: disk.archiveURL)
+        XCTAssertEqual(try disk.loadOrCreateEmpty(), original)
+        XCTAssertEqual(try Data(contentsOf: disk.archiveURL), bytes)
+        for memory in original.memories {
+            XCTAssertEqual(try Data(contentsOf: XCTUnwrap(disk.photoURL(for: memory))), photo)
+        }
+    }
+
+    func testInitializationDoesNotReplaceAnUnreadableArchive() throws {
+        let disk = storage()
+        try FileManager.default.createDirectory(at: disk.directory, withIntermediateDirectories: true)
+        let invalid = Data("not a library".utf8)
+        try invalid.write(to: disk.archiveURL)
+        XCTAssertThrowsError(try disk.loadOrCreateEmpty())
+        XCTAssertEqual(try Data(contentsOf: disk.archiveURL), invalid)
+    }
+
     func testWishPhotoSaveEditRelaunchBackupAndRestore() throws {
         let disk = storage()
         var wish = WishEntry(title: "架空のカフェ", category: "カフェ", tag: 12, link: "https://example.com/cafe")

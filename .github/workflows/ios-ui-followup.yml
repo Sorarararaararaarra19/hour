@@ -1,15 +1,8 @@
-# Isolate the approved settings changes while retaining the full ios-check suite.
-# App source and test assertions stay the same; ios-check.yml remains the full suite.
+# Manual diagnostic subset. Every case is also in ios-check.yml; do not run
+# duplicate UI suites automatically for each batch of app changes.
 name: hour iOS focused follow-up tests
 
 on:
-  push:
-    branches: [codex/hour-ios-local-memory]
-    paths:
-      - '.github/workflows/ios-ui-followup.yml'
-      - 'ios/HourUITests/HourUITests.swift'
-      - 'ios/Hour/HourTheme.swift'
-      - 'ios/Hour/Settings/**'
   workflow_dispatch:
 
 permissions:
@@ -117,7 +110,7 @@ jobs:
           grep -F "$bundle_id" artifacts/simulator-processes.log
           xcrun simctl io "$SIMULATOR_UDID" screenshot artifacts/hour-launch.png
 
-      - name: Verify settings previews, persistence and grouped milestone deletion
+      - name: Verify first launch, settings persistence and grouped milestones
         id: tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 25
@@ -136,6 +129,7 @@ jobs:
             -maximum-test-execution-time-allowance 300 \
               -only-testing:HourUITests/HourUITests/testSettingsPreviewsAndChoicesPersist \
               -only-testing:HourUITests/HourUITests/testBirthdayAndAnniversaryGroupsSaveAndReopen \
+              -only-testing:HourUITests/HourUITests/testFreshInstallStartsEmptyAndKeepsFirstEvent \
             CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/xcode-test.log
 
       - name: Extract actual test results and write summary

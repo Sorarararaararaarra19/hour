@@ -9,7 +9,7 @@ let package = Package(
     targets: [
         .target(name: "HourCore", path: "Hour",
                 exclude: ["Assets.xcassets", "Resources", "Calendar", "Memory", "Settings", "Wish",
-                          "HourApp.swift", "HourTheme.swift", "ContentView.swift", "EventStore.swift"],
+                          "HourApp.swift", "HourTheme.swift", "ContentView.swift", "EventStore.swift", "Hour.entitlements", "Info.plist"],
                 sources: ["Models", "Storage"]),
         .testTarget(name: "HourCoreTests", dependencies: ["HourCore"], path: "HourTests")
     ]

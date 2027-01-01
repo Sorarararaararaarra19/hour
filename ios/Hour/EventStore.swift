@@ -28,25 +28,31 @@ final class EventStore: ObservableObject {
             self.storage = storage
             if let saved = try storage.load() { library = saved }
             else {
-                guard let url = Bundle.main.url(forResource: "sample-garden", withExtension: "png"),
-                      let image = UIImage(contentsOfFile: url.path), let jpeg = image.jpegData(compressionQuality: 0.85) else {
-                    throw LibraryError.invalidPhoto
-                }
-                var sample = SampleData.library()
                 #if DEBUG
                 let environment = ProcessInfo.processInfo.environment
-                if environment["HOUR_UI_TESTING"] == "1", environment["HOUR_CALENDAR_BAND_FIXTURE"] == "1" {
-                    let calendar = MonthCalendar.gregorian()
-                    let today = calendar.startOfDay(for: Date())
-                    let start = calendar.date(byAdding: .day, value: -7, to: today)!
-                    let end = calendar.date(byAdding: .day, value: 8, to: today)!
-                    sample.events.append(HourEvent(title: "架空の連日旅行", start: start, end: end, allDay: true))
-                    let overlap = calendar.date(byAdding: .day, value: 3, to: today)!
-                    sample.events.append(HourEvent(title: "架空の連日合宿", start: today, end: overlap, allDay: true))
-                    sample.events.append(HourEvent(title: "架空の連日展示", start: today, end: overlap, allDay: true))
+                if environment["HOUR_UI_TESTING"] == "1", environment["HOUR_EMPTY_START"] != "1" {
+                    guard let url = Bundle.main.url(forResource: "sample-garden", withExtension: "png"),
+                          let image = UIImage(contentsOfFile: url.path), let jpeg = image.jpegData(compressionQuality: 0.85) else {
+                        throw LibraryError.invalidPhoto
+                    }
+                    var sample = SampleData.library()
+                    if environment["HOUR_UI_TESTING"] == "1", environment["HOUR_CALENDAR_BAND_FIXTURE"] == "1" {
+                        let calendar = MonthCalendar.gregorian()
+                        let today = calendar.startOfDay(for: Date())
+                        let start = calendar.date(byAdding: .day, value: -7, to: today)!
+                        let end = calendar.date(byAdding: .day, value: 8, to: today)!
+                        sample.events.append(HourEvent(title: "架空の連日旅行", start: start, end: end, allDay: true))
+                        let overlap = calendar.date(byAdding: .day, value: 3, to: today)!
+                        sample.events.append(HourEvent(title: "架空の連日合宿", start: today, end: overlap, allDay: true))
+                        sample.events.append(HourEvent(title: "架空の連日展示", start: today, end: overlap, allDay: true))
+                    }
+                    library = try storage.seed(sample, photo: jpeg)
+                } else {
+                    library = try storage.loadOrCreateEmpty()
                 }
+                #else
+                library = try storage.loadOrCreateEmpty()
                 #endif
-                library = try storage.seed(sample, photo: jpeg)
             }
             try migrateLegacyWishTags()
         } catch {

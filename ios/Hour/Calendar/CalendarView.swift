@@ -275,7 +275,13 @@ struct CalendarView: View {
                     .font(typography.font(.subheadline)).foregroundStyle(theme.green)
                     .accessibilityIdentifier("calendarMilestoneCaption")
             }
-            if entries.isEmpty { Text("予定はありません。").font(typography.font(.subheadline)).foregroundStyle(theme.muted).padding(.vertical, 12) }
+            if entries.isEmpty {
+                if store.events.isEmpty, store.loadError == nil {
+                    HourEmptyState(title: "予定はありません。", detail: "右下の＋から予定を追加できます。", identifier: "calendarEmptyState")
+                } else {
+                    Text("予定はありません。").font(typography.font(.subheadline)).foregroundStyle(theme.muted).padding(.vertical, 12)
+                }
+            }
             ForEach(entries) { event in eventRow(event); HourRule() }
         }
     }

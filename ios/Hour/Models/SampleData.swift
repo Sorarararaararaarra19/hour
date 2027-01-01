@@ -1,7 +1,7 @@
 import Foundation
 
 enum SampleData {
-    /// Entirely fictional; inserted only when no archive exists.
+    /// Entirely fictional test fixtures; never inserted by normal first launch.
     static func library(now: Date = Date(), calendar: Calendar = MonthCalendar.gregorian()) -> HourLibrary {
         let today = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
