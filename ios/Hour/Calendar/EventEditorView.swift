@@ -63,7 +63,7 @@ struct EventEditorView: View {
     }
     private var recurrenceCaption: String {
         if editingSingleOccurrence { return "この回のみ" }
-        if recurrence.kind == .none { return "しない" }
+        if recurrence.kind == .none { return "繰り返さない" }
         return recurrence.kind == .custom ? "\(recurrence.interval)\(recurrence.unit.rawValue)ごと" : recurrence.kind.rawValue
     }
 
@@ -77,7 +77,7 @@ struct EventEditorView: View {
                 HStack(spacing: 12) {
                     if !allDay {
                         Button { dateTarget = .start } label: {
-                            Label(start.formatted(.dateTime.month().day().weekday(.abbreviated)), systemImage: "calendar")
+                            Label(HourDateText.date(start, calendar: calendar), systemImage: "calendar")
                                 .font(typography.font(.subheadline).weight(.semibold))
                                 .frame(minHeight: 44)
                         }.buttonStyle(.plain).accessibilityIdentifier("eventDate")
@@ -95,7 +95,7 @@ struct EventEditorView: View {
                         timeButton("終了", value: end, target: .end)
                     }
                     if !calendar.isDate(start, inSameDayAs: end) {
-                        Text("終了：" + end.formatted(.dateTime.year().month().day()))
+                        Text("終了：" + HourDateText.date(end, includeYear: true, calendar: calendar))
                             .font(typography.font(.caption)).foregroundStyle(theme.muted)
                     }
                 }
@@ -182,7 +182,7 @@ struct EventEditorView: View {
     }
     private func dateRow(_ label: String, value: Date, target: DateTarget) -> some View {
         Button { dateTarget = target } label: {
-            HStack { Text(label).foregroundStyle(theme.muted); Spacer(); Text(value.formatted(.dateTime.year().month().day().weekday(.abbreviated))) }
+            HStack { Text(label).foregroundStyle(theme.muted); Spacer(); Text(HourDateText.date(value, includeYear: true, calendar: calendar)) }
                 .frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityIdentifier("eventDate-" + target.rawValue)
     }
@@ -195,7 +195,7 @@ struct EventEditorView: View {
                     .lineLimit(1).minimumScaleFactor(0.6)
             }.frame(maxWidth: .infinity, minHeight: 72, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityIdentifier("eventTime-" + target.rawValue)
-            .accessibilityLabel(label + " " + value.formatted(date: .abbreviated, time: .omitted) + " " + HourTimeText.string(value))
+            .accessibilityLabel(label + " " + HourDateText.date(value, includeYear: true, calendar: calendar) + " " + HourTimeText.string(value))
     }
     private func dateEditor(_ target: DateTarget) -> some View {
         NavigationStack {

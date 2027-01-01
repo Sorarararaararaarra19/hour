@@ -8,6 +8,48 @@ import SwiftUI
 #endif
 
 final class HourCoreTests: XCTestCase {
+    func testJapaneseDisplayDatesUseGregorianYearAndShortWeekday() {
+        var foreign = calendar
+        foreign.locale = Locale(identifier: "en_US")
+        XCTAssertEqual(HourDateText.date(date(2027, 1, 6), calendar: foreign), "1月6日（水）")
+        XCTAssertEqual(HourDateText.date(date(2027, 1, 6), includeYear: true, calendar: foreign), "2027年1月6日（水）")
+        XCTAssertEqual(HourDateText.month(date(2027, 1, 6), calendar: foreign), "2027年1月")
+        XCTAssertEqual(HourDateText.date(date(2028, 2, 29), calendar: foreign), "2月29日（火）")
+    }
+
+    func testDisplayDatesAndTimesRespectCalendarTimeZone() {
+        let instant = date(2027, 1, 1, 0, 5)
+        var utc = calendar
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        XCTAssertEqual(HourDateText.date(instant, includeYear: true, calendar: utc), "2026年12月31日（木）")
+        XCTAssertEqual(HourTimeText.string(instant, calendar: calendar), "00:05")
+        XCTAssertEqual(HourTimeText.string(instant, calendar: utc), "15:05")
+    }
+
+    func testDateRangesDisambiguateYearBoundary() {
+        XCTAssertEqual(HourDateText.range(from: date(2026, 12, 31), through: date(2027, 1, 1), calendar: calendar),
+                       "2026年12月31日（木）–2027年1月1日（金）")
+        XCTAssertEqual(HourDateText.week(from: date(2026, 12, 28), through: date(2027, 1, 3), calendar: calendar),
+                       "2026/12/28–2027/1/3")
+        XCTAssertEqual(HourDateText.week(from: date(2027, 1, 4), through: date(2027, 1, 10), calendar: calendar), "1/4–1/10")
+    }
+
+    func testEventCaptionsUseTwentyFourHourTimeAcrossMidnight() {
+        let event = HourEvent(title: "架空の予定", start: date(2027, 1, 6, 9, 5), end: date(2027, 1, 6, 13))
+        XCTAssertEqual(event.dateCaption(calendar: calendar), "2027年1月6日（水） 09:05–13:00")
+        let overnight = HourEvent(title: "架空の夜間予定", start: date(2026, 12, 31, 23), end: date(2027, 1, 1, 1))
+        XCTAssertEqual(overnight.dateCaption(calendar: calendar), "2026年12月31日（木） 23:00–2027年1月1日（金） 01:00")
+        XCTAssertEqual(HourTimeText.range(from: event.start, to: event.end, calendar: calendar), "09:05–13:00")
+    }
+
+    func testAllDayCaptionsKeepExclusiveStoredEndAndInclusiveDisplay() {
+        let event = HourEvent(title: "架空の休暇", start: date(2026, 12, 31), end: date(2027, 1, 3), allDay: true)
+        XCTAssertEqual(event.dateCaption(calendar: calendar), "2026年12月31日（木）–2027年1月2日（土） · 終日")
+        XCTAssertEqual(event.end, date(2027, 1, 3))
+        let single = HourEvent(title: "架空の終日予定", start: date(2027, 1, 6), end: date(2027, 1, 7), allDay: true)
+        XCTAssertEqual(single.dateCaption(calendar: calendar), "2027年1月6日（水） · 終日")
+    }
+
     func testSixteenColorPaletteAndContrast() {
         XCTAssertEqual(HourColorPalette.swatches.count, 16)
         XCTAssertEqual(Set(HourColorPalette.swatches.map(\.hex)).count, 16)

@@ -108,7 +108,7 @@ struct FontSettingsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(typography.label).foregroundStyle(theme.ink)
-                    Text("12月30日 11:00 ランチ")
+                    Text("12月30日（水）11:00 ランチ")
                         .font(typography.font(.subheadline)).foregroundStyle(theme.muted)
                         .accessibilityHidden(true)
                 }

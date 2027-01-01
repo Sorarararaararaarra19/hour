@@ -420,14 +420,3 @@ extension DynamicTypeSize {
         }
     }
 }
-
-/// Compact, unambiguous 24-hour labels for the calendar's narrow time column.
-enum HourTimeText {
-    static func string(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .autoupdatingCurrent
-        formatter.dateFormat = "HH:mm"
-        return formatter.string(from: date)
-    }
-}

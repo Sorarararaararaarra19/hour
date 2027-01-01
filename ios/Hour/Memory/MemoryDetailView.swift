@@ -15,7 +15,7 @@ struct MemoryDetailView: View {
         ScrollView {
             if let entry {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(entry.date.formatted(.dateTime.year().month().day().weekday()))
+                    Text(HourDateText.date(entry.date, includeYear: true))
                         .font(typography.font(.title2).bold()).accessibilityAddTraits(.isHeader)
                     if entry.photoFilename != nil {
                         LocalPhoto(url: store.photoURL(for: entry))

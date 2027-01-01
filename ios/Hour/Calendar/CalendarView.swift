@@ -94,9 +94,9 @@ struct CalendarView: View {
     }
     private var periodTitle: String {
         if mode == "月" { return "\(calendar.component(.month, from: displayedMonth))月" }
-        if mode == "日" { return selectedDay.formatted(.dateTime.month().day().weekday(.abbreviated)) }
+        if mode == "日" { return HourDateText.date(selectedDay, calendar: calendar) }
         let days = weekDays
-        return days[0].formatted(.dateTime.month(.defaultDigits).day()) + "–" + days[6].formatted(.dateTime.month(.defaultDigits).day())
+        return HourDateText.week(from: days[0], through: days[6], calendar: calendar)
     }
     private var periodControls: some View {
         HStack(spacing: 8) {
@@ -212,7 +212,7 @@ struct CalendarView: View {
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityIdentifier("day-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
-            .accessibilityLabel("\(day.formatted(.dateTime.year().month().day().weekday())), 予定\(entries.count)件" + (items.isEmpty ? "" : "、記念日・誕生日：\(milestoneSummary)"))
+            .accessibilityLabel("\(HourDateText.date(day, includeYear: true, calendar: calendar)), 予定\(entries.count)件" + (items.isEmpty ? "" : "、記念日・誕生日：\(milestoneSummary)"))
             .accessibilityValue(overflowSummary)
             .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
@@ -266,7 +266,7 @@ struct CalendarView: View {
         return VStack(alignment: .leading, spacing: 12) {
             HourRule()
             HStack {
-                Text(selectedDay.formatted(.dateTime.month().day().weekday(.abbreviated)))
+                Text(HourDateText.date(selectedDay, calendar: calendar))
                     .font(typography.font(.headline)).accessibilityAddTraits(.isHeader)
                 Spacer(); Text("\(entries.count)件").font(typography.font(.caption)).foregroundStyle(theme.muted)
             }.padding(.top, 6)
@@ -313,9 +313,9 @@ struct CalendarView: View {
                                 .foregroundStyle(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.buttonText : dayColor(day))
                                 .frame(minWidth: 38, minHeight: 38)
                                 .background(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.green : .clear, in: Circle())
-                            Text(day.formatted(.dateTime.weekday(.abbreviated))).font(typography.font(.caption)).foregroundStyle(theme.muted)
+                            Text(HourDateText.weekday(day, calendar: calendar)).font(typography.font(.caption)).foregroundStyle(theme.muted)
                         }.frame(width: 44).frame(minHeight: 56)
-                    }.buttonStyle(.plain).accessibilityLabel(day.formatted(.dateTime.month().day().weekday()) + "の日表示")
+                    }.buttonStyle(.plain).accessibilityLabel(HourDateText.date(day, calendar: calendar) + "の日表示")
                         .accessibilityIdentifier("weekDay-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))")
                     VStack(alignment: .leading, spacing: 2) {
                         let rows = store.events(on: day, calendar: calendar)
@@ -324,7 +324,7 @@ struct CalendarView: View {
                                 .font(typography.font(.caption)).foregroundStyle(theme.green)
                                 .accessibilityIdentifier("calendarMilestoneCaption")
                         }
-                        if rows.isEmpty { Text("予定なし").font(typography.font(.subheadline)).foregroundStyle(theme.muted).padding(.vertical, 16) }
+                        if rows.isEmpty { Text("予定はありません。").font(typography.font(.subheadline)).foregroundStyle(theme.muted).padding(.vertical, 16) }
                         ForEach(rows) { eventRow($0, compact: true) }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.padding(.vertical, 12)
@@ -338,7 +338,7 @@ struct CalendarView: View {
                 ForEach(weekDays, id: \.self) { day in
                     Button { selectedDay = day } label: {
                         VStack(spacing: 6) {
-                            Text(day.formatted(.dateTime.weekday(.abbreviated))).font(typography.font(.caption)).foregroundStyle(theme.muted)
+                            Text(HourDateText.weekday(day, calendar: calendar)).font(typography.font(.caption)).foregroundStyle(theme.muted)
                             Text(verbatim: String(calendar.component(.day, from: day))).font(typography.font(.subheadline)).monospacedDigit()
                                 .frame(minWidth: 30, minHeight: 32)
                                 .foregroundStyle(calendar.isDate(day, inSameDayAs: selectedDay) ? theme.buttonText : dayColor(day))
@@ -428,7 +428,7 @@ struct CalendarView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(store.loadError != nil)
-                            .accessibilityLabel("\(start.formatted(date: .abbreviated, time: .shortened))から予定を追加")
+                            .accessibilityLabel("\(HourDateText.date(start, includeYear: true, calendar: calendar) + " " + HourTimeText.string(start, calendar: calendar))から予定を追加")
                             .accessibilityIdentifier("timeSlot-\(calendar.component(.year, from: day))-\(calendar.component(.month, from: day))-\(calendar.component(.day, from: day))-\(slot)")
                         } else {
                             Color.clear
@@ -449,7 +449,7 @@ struct CalendarView: View {
                     Button { viewingEvent = event } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(event.title).font(typography.font(.subheadline).weight(.semibold)).lineLimit(blockHeight > 90 ? 2 : 1)
-                            if blockHeight > 70 { Text(HourTimeText.string(event.start) + "–" + HourTimeText.string(event.end)).font(typography.font(.caption)) }
+                            if blockHeight > 70 { Text(HourTimeText.range(from: event.start, to: event.end, calendar: calendar)).font(typography.font(.caption)) }
                             if blockHeight > 110, let place = event.place, !place.isEmpty { Text(place).font(typography.font(.caption)).foregroundStyle(theme.muted).lineLimit(1) }
                         }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
                             .background(eventColor(event).opacity(0.16), in: RoundedRectangle(cornerRadius: 4))

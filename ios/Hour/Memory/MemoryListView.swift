@@ -29,7 +29,7 @@ struct MemoryListView: View {
                 HStack {
                     Button { pickerDate = dateFilter ?? Date(); showingDatePicker = true } label: {
                         HStack(spacing: 8) {
-                            Text((dateFilter ?? Date()).formatted(.dateTime.year().month()))
+                            Text(HourDateText.month(dateFilter ?? Date(), calendar: calendar))
                                 .font(typography.font(.title2).weight(.semibold))
                             Image(systemName: "chevron.down").font(.caption)
                         }.frame(minHeight: 44)
@@ -40,7 +40,7 @@ struct MemoryListView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 24) {
                         if let dateFilter {
-                            Text(dateFilter.formatted(date: .abbreviated, time: .omitted) + " 以前")
+                            Text(HourDateText.date(dateFilter, includeYear: true, calendar: calendar) + " 以前")
                                 .font(typography.font(.caption)).foregroundStyle(theme.muted)
                             Button("最新へ戻る") { self.dateFilter = nil }
                         }
@@ -48,7 +48,7 @@ struct MemoryListView: View {
                         if visible.isEmpty { Text("記録はありません。").foregroundStyle(theme.muted) }
                         ForEach(Array(days.enumerated()), id: \.element) { index, day in
                             VStack(alignment: .leading, spacing: 12) {
-                                Text(day.formatted(.dateTime.month().day().weekday())).font(typography.font(.headline))
+                                Text(HourDateText.date(day, calendar: calendar)).font(typography.font(.headline))
                                 ForEach(visible.filter { calendar.isDate($0.date, inSameDayAs: day) }) { entry in
                                     memoryCard(entry)
                                 }
@@ -159,7 +159,7 @@ private struct MemoryDatePicker: View {
                             Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44)
                         }.accessibilityLabel("前の月")
                         Spacer()
-                        Text(month.formatted(.dateTime.year().month())).font(typography.font(.headline))
+                        Text(HourDateText.month(month, calendar: calendar)).font(typography.font(.headline))
                         Spacer()
                         Button { moveMonth(1) } label: {
                             Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44)
@@ -206,7 +206,7 @@ private struct MemoryDatePicker: View {
         }
         .buttonStyle(.plain)
         .disabled(future)
-        .accessibilityLabel(date.formatted(.dateTime.year().month().day()))
+        .accessibilityLabel(HourDateText.date(date, includeYear: true, calendar: calendar))
         .accessibilityValue(recorded ? "記録あり" : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("memoryDate-\(components.year!)-\(components.month!)-\(components.day!)")

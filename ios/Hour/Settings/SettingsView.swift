@@ -315,7 +315,7 @@ struct MilestoneSettingsView: View {
                 Button { editing = row } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(row.title).font(.headline)
-                        Text(row.date.formatted(date: .abbreviated, time: .omitted)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(HourDateText.date(row.date, includeYear: true)).font(.subheadline).foregroundStyle(.secondary)
                         if !row.birthday {
                             Text(row.frequency?.rawValue ?? (row.annual ? "毎年（以前の設定）" : "初回のみ（以前の設定）"))
                                 .font(.caption).foregroundStyle(.secondary)
@@ -370,7 +370,7 @@ struct MilestoneEditorView: View {
                 }
                 Section("カレンダーでの表示例") {
                     let preview = previewDate
-                    Text(preview.formatted(date: .abbreviated, time: .omitted))
+                    Text(HourDateText.date(preview, includeYear: true, calendar: calendar))
                     MilestoneLabel(title: item.caption(on: preview, calendar: calendar))
                         .font(.headline)
                         .foregroundStyle(theme.green)

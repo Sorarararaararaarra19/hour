@@ -38,10 +38,11 @@ struct EventDetailView: View {
                             .accessibilityLabel(event.shared == true ? "共有オン（準備中）" : "共有オフ")
                             .accessibilityIdentifier("eventSharingIndicator")
                     }
-                    Text(dateText(event)).font(typography.font(.subheadline)).foregroundStyle(theme.muted)
-                        .accessibilityLabel(event.dateCaption()).accessibilityIdentifier("eventDetailDate")
-                    Text(event.allDay == true ? "終日" : HourTimeText.string(event.start) + "–" + HourTimeText.string(event.end))
+                    Text(event.displayedDates()).font(typography.font(.subheadline)).foregroundStyle(theme.muted)
+                        .accessibilityIdentifier("eventDetailDate")
+                    Text(event.allDay == true ? "終日" : HourTimeText.range(from: event.start, to: event.end))
                         .font(typography.font(.title).weight(.medium)).monospacedDigit()
+                        .accessibilityIdentifier("eventDetailTime")
                     if let tag = EventTag.decode(tagsJSON).first(where: { $0.id == event.tag }), !tag.label.isEmpty {
                         HourTagLabel(tag: tag).accessibilityIdentifier("eventDetailTag")
                     }
@@ -106,26 +107,5 @@ struct EventDetailView: View {
                                 editingSingleOccurrence: target.singleOccurrence, onSave: onSave)
             }
         }.hourAppearance()
-    }
-    private func dateText(_ event: HourEvent) -> String {
-        if event.allDay == true { return event.dateCaption().replacingOccurrences(of: " · 終日", with: "") }
-        let first = event.start.formatted(.dateTime.year().month().day().weekday(.abbreviated))
-        return MonthCalendar.gregorian().isDate(event.start, inSameDayAs: event.end) ? first
-            : first + "–" + event.end.formatted(.dateTime.month().day().weekday(.abbreviated))
-    }
-}
-
-extension HourEvent {
-    func dateCaption(calendar: Calendar = MonthCalendar.gregorian()) -> String {
-        if allDay == true {
-            let last = calendar.date(byAdding: .day, value: -1, to: end) ?? start
-            let firstCaption = start.formatted(date: .abbreviated, time: .omitted)
-            let days = calendar.isDate(start, inSameDayAs: last)
-                ? firstCaption : firstCaption + "–" + last.formatted(date: .abbreviated, time: .omitted)
-            return days + " · 終日"
-        }
-        let endCaption = end.formatted(date: calendar.isDate(start, inSameDayAs: end) ? .omitted : .abbreviated,
-                                       time: .shortened)
-        return start.formatted(date: .abbreviated, time: .shortened) + "–" + endCaption
     }
 }

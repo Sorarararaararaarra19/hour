@@ -578,6 +578,11 @@ final class HourUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["予定の詳細"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["eventSharingIndicator"].firstMatch.exists)
         XCTAssertFalse(app.staticTexts["共有設定"].exists)
+        let dateParts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .weekday], from: tomorrow)
+        let weekday = ["日", "月", "火", "水", "木", "金", "土"][dateParts.weekday! - 1]
+        let expectedDate = "\(dateParts.year!)年\(dateParts.month!)月\(dateParts.day!)日（\(weekday)）"
+        XCTAssertEqual(app.staticTexts["eventDetailDate"].label, expectedDate)
+        XCTAssertEqual(app.staticTexts["eventDetailTime"].label, "11:00–13:00")
         capture(app, "unified-event-detail")
         app.buttons["editEvent"].tap()
         XCTAssertEqual(app.textFields["eventTitle"].value as? String, "ランチ 詳細確認")

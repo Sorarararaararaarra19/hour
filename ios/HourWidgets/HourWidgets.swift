@@ -225,7 +225,7 @@ private struct HourWidgetContent: View {
     }
 
     private func dateLabel(_ date: Date) -> some View {
-        Text(date.formatted(.dateTime.month(.defaultDigits).day().weekday(.abbreviated).locale(Locale(identifier: "ja_JP"))))
+        Text(HourDateText.date(date, calendar: calendar))
             .font(.caption.weight(.medium)).foregroundStyle(palette.muted).lineLimit(1).minimumScaleFactor(0.7)
     }
 
@@ -347,7 +347,6 @@ private struct HourWidgetContent: View {
     }
 
     private func time(_ date: Date) -> String {
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        HourTimeText.string(date, calendar: calendar)
     }
 }

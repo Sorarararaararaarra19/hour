@@ -131,3 +131,66 @@ enum MonthCalendar {
     private static let lateSpringEquinoxYears: Set<Int> = [2027, 2031, 2035, 2039, 2043, 2047]
     private static let earlyAutumnEquinoxYears: Set<Int> = [2028, 2032, 2036, 2040, 2044, 2045, 2048, 2049]
 }
+
+/// Display text only: dates stay in the supplied calendar/time zone. Storage is unchanged.
+enum HourDateText {
+    static func weekday(_ date: Date, calendar: Calendar = MonthCalendar.gregorian()) -> String {
+        ["日", "月", "火", "水", "木", "金", "土"][calendar.component(.weekday, from: date) - 1]
+    }
+
+    static func month(_ date: Date, calendar: Calendar = MonthCalendar.gregorian()) -> String {
+        "\(calendar.component(.year, from: date))年\(calendar.component(.month, from: date))月"
+    }
+
+    static func date(_ date: Date, includeYear: Bool = false,
+                     calendar: Calendar = MonthCalendar.gregorian()) -> String {
+        let year = includeYear ? "\(calendar.component(.year, from: date))年" : ""
+        return "\(year)\(calendar.component(.month, from: date))月\(calendar.component(.day, from: date))日（\(weekday(date, calendar: calendar))）"
+    }
+
+    static func range(from start: Date, through end: Date, includeYear: Bool = false,
+                      calendar: Calendar = MonthCalendar.gregorian()) -> String {
+        let years = includeYear || calendar.component(.year, from: start) != calendar.component(.year, from: end)
+        let first = date(start, includeYear: years, calendar: calendar)
+        return calendar.isDate(start, inSameDayAs: end) ? first
+            : first + "–" + date(end, includeYear: years, calendar: calendar)
+    }
+
+    // A narrow calendar heading already has a separate year label; include both years across New Year.
+    static func week(from start: Date, through end: Date,
+                     calendar: Calendar = MonthCalendar.gregorian()) -> String {
+        let years = calendar.component(.year, from: start) != calendar.component(.year, from: end)
+        func short(_ day: Date) -> String {
+            let year = years ? "\(calendar.component(.year, from: day))/" : ""
+            return "\(year)\(calendar.component(.month, from: day))/\(calendar.component(.day, from: day))"
+        }
+        return short(start) + "–" + short(end)
+    }
+}
+
+enum HourTimeText {
+    static func string(_ date: Date, calendar: Calendar = MonthCalendar.gregorian()) -> String {
+        String(format: "%02d:%02d", calendar.component(.hour, from: date), calendar.component(.minute, from: date))
+    }
+
+    static func range(from start: Date, to end: Date,
+                      calendar: Calendar = MonthCalendar.gregorian()) -> String {
+        string(start, calendar: calendar) + "–" + string(end, calendar: calendar)
+    }
+}
+
+extension HourEvent {
+    // All-day end is exclusive in storage, inclusive in every user-facing date range.
+    func displayedDates(calendar: Calendar = MonthCalendar.gregorian()) -> String {
+        let last = allDay == true ? (calendar.date(byAdding: .day, value: -1, to: end) ?? start) : end
+        return HourDateText.range(from: start, through: last, includeYear: true, calendar: calendar)
+    }
+
+    func dateCaption(calendar: Calendar = MonthCalendar.gregorian()) -> String {
+        if allDay == true { return displayedDates(calendar: calendar) + " · 終日" }
+        let first = HourDateText.date(start, includeYear: true, calendar: calendar)
+        let last = calendar.isDate(start, inSameDayAs: end) ? ""
+            : HourDateText.date(end, includeYear: true, calendar: calendar) + " "
+        return first + " " + HourTimeText.string(start, calendar: calendar) + "–" + last + HourTimeText.string(end, calendar: calendar)
+    }
+}
