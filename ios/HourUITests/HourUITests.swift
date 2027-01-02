@@ -7,11 +7,16 @@ final class HourUITests: XCTestCase {
         let app = launch()
         app.buttons["openSettings"].tap()
         let row = app.buttons["cloudSettings"]
-        for _ in 0..<8 { if row.isHittable { break }; app.swipeUp() }
+        revealInMemoryForm(row, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 10)); row.tap()
-        let toggle = app.switches["personalCloudSync"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertTrue(app.navigationBars["iCloudと共有"].waitForExistence(timeout: 10), app.debugDescription)
+        capture(app, "cloud-settings-before-toggle-query")
+        // Disabled SwiftUI controls can expose their identifier on a wrapper.
+        // Check the actual control value rather than assuming its AX type.
+        let toggle = app.descendants(matching: .any)["personalCloudSync"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+        revealInMemoryForm(toggle, in: app)
+        XCTAssertEqual(toggle.value as? String, "0", app.debugDescription)
         let pending = app.descendants(matching: .any)["cloudConfigurationPending"].firstMatch
         if pending.exists { XCTAssertFalse(toggle.isEnabled) }
         XCTAssertFalse(app.buttons["招待・共有相手を管理"].isEnabled)
@@ -835,7 +840,8 @@ final class HourUITests: XCTestCase {
             revealInMemoryForm(row, in: app)
             XCTAssertTrue(row.isHittable, identifier)
         }
-        app.buttons["backupSettings"].tap()
+        let backup = app.buttons["backupSettings"]
+        revealInMemoryForm(backup, in: app); backup.tap()
         XCTAssertTrue(app.buttons["バックアップを書き出す"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["ファイルから復元する"].exists)
         app.navigationBars["バックアップと復元"].buttons.firstMatch.tap()
