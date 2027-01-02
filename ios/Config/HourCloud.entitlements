@@ -8,5 +8,7 @@
     <array><string>iCloud.com.sorarararaararaarra19.hour</string></array>
     <key>com.apple.developer.icloud-services</key>
     <array><string>CloudKit</string></array>
+    <key>com.apple.developer.icloud-container-environment</key>
+    <string>$(HOUR_ICLOUD_ENVIRONMENT)</string>
 </dict>
 </plist>

@@ -171,7 +171,8 @@ E9B2E96ABC5F6856F2BE79CF = { isa = XCBuildConfiguration; name = Debug; buildSett
 "INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
 "INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait";
 "PRODUCT_BUNDLE_IDENTIFIER" = "$(HOUR_APP_BUNDLE_ID)";
-"CODE_SIGN_ENTITLEMENTS" = "Hour/Hour.entitlements";
+"CODE_SIGN_ENTITLEMENTS" = "Config/HourCloud.entitlements";
+"HOUR_ICLOUD_ENVIRONMENT" = "Development";
 "INFOPLIST_FILE" = "Hour/Info.plist";
 "PROVISIONING_PROFILE_SPECIFIER" = "$(HOUR_APP_PROFILE)";
 "PRODUCT_NAME" = "$(TARGET_NAME)";
@@ -225,7 +226,8 @@ E6DE6C99132752C914FEF632 = { isa = XCBuildConfiguration; name = Release; buildSe
 "INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
 "INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait";
 "PRODUCT_BUNDLE_IDENTIFIER" = "$(HOUR_APP_BUNDLE_ID)";
-"CODE_SIGN_ENTITLEMENTS" = "Hour/Hour.entitlements";
+"CODE_SIGN_ENTITLEMENTS" = "Config/HourCloud.entitlements";
+"HOUR_ICLOUD_ENVIRONMENT" = "Production";
 "INFOPLIST_FILE" = "Hour/Info.plist";
 "PROVISIONING_PROFILE_SPECIFIER" = "$(HOUR_APP_PROFILE)";
 "PRODUCT_NAME" = "$(TARGET_NAME)";

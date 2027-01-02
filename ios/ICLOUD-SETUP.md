@@ -14,13 +14,17 @@ The CloudKit transport uses a bounded binary snapshot (the existing app limit: 9
 
 `Hour/Info.plist` has `HourCloudReady=false`. No CKContainer is created, permission/account lookup is attempted, or snapshot uploaded while that gate is false. UI test fixtures are also blocked from CloudKit even if a future build turns the gate on.
 
-`Config/HourCloud.entitlements` is an inactive template. The app and Widget still use their existing App Group entitlements/profiles. There has been no container creation, iCloud capability update, profile replacement, production schema deployment or personal-data upload as part of this source preparation.
+Apple Developer now has CloudKit enabled for the existing main App ID, with the exact container below associated and the existing App Group retained. The main distribution profile was regenerated using the existing certificate; the corresponding GitHub Actions Secret was replaced. No new certificate/private key was created.
+
+Only the main app uses `Config/HourCloud.entitlements`: Debug requests Development and Release requests Production. The Widget keeps `Hour/Hour.entitlements` and its existing group-only profile. CI checks both the archive and exported IPA signatures/profile capabilities, requires the exact container and CloudKit service, and rejects iCloud access on the Widget. A profile may authorize `*` services, but the actual app signature must request only CloudKit. Signed CI results are tracked separately from these configuration changes.
+
+Production schema deployment, real two-account sharing and personal-data upload have not been performed. The runtime gate remains false.
 
 Do not flip the gate merely to get a test to pass. First finish the Apple setup below, validate signed entitlements, and run two-account tests with synthetic data.
 
 ## Server-side ownership boundary
 
-Container proposed for the existing bundle: `iCloud.com.sorarararaararaarra19.hour`.
+Registered container for the existing bundle: `iCloud.com.sorarararaararaarra19.hour`.
 
 One custom zone, `hour-library-v1`, contains two unrelated roots:
 
@@ -33,12 +37,12 @@ The shared projection includes Wish/memory and milestones, and only events with 
 
 Each owner shares their own collection. Mutual viewing needs each owner to issue a read-only invitation. This is presented as sharing back, not as granting write permission over someone else's records. Account changes stop the connection and hide received records; there is deliberately no automatic reassignment of an existing library/anchor to a different account. An explicit account-change/recovery flow is still required.
 
-## Apple connection checklist (not completed)
+## Apple connection checklist
 
 1. In the existing Apple Developer team, find bundle `com.sorarararaararaarra19.hour`. Confirm the App Group already in use. Do not create a replacement App ID or a new certificate merely to enable CloudKit.
-2. Enable iCloud/CloudKit for the main app and create/associate the exact container above if it is not already present. The existing API key did not return a matching bundle identifier during the read-only preparation check; current portal state has not been verified. Do not infer that a new identifier is needed from that response.
-3. Generate a main-app distribution profile containing the App Group and this iCloud container. Keep Widget signing on its existing group-only profile; do not give the Widget cloud access or reuse its profile for the main app.
-4. Select the cloud-entitlements template for the main app's Debug/Release configurations only after profile availability is verified. Preserve bundle IDs, certificate and existing Widget target configuration. Validate actual signed entitlements and the iCloud environment used by Debug/TestFlight.
+2. Completed: iCloud/CloudKit enabled for main App ID `J3HD4ZTQN6`; the exact container is registered and associated. The existing App Group was preserved.
+3. Completed: main App Store profile regenerated with the existing certificate and replaced in `HOUR_APPSTORE_PROFILE_BASE64`. Its CMS signature, team/bundle, App Group, exact container, service authorization and expiration were inspected without publishing its contents. Widget signing remains unchanged.
+4. Configured: main Debug/Release select cloud entitlements with Development/Production respectively. CI must still successfully verify actual archive and IPA signatures against the updated profiles. Local device Debug requires the matching registered bundle ID and a development profile; the distribution profile is for Release export only.
 5. In CloudKit development, prepare `HourArchive` with `payload` (Asset), `revision` (String), `name` (String). Validate `CKShare` hierarchy permissions. Prepare/review the production schema before a TestFlight cloud test. Production schema deployment is a distinct step, not an App Store release.
 6. Then enable `HourCloudReady` in a reviewed build and perform the acceptance matrix below using fake records/photos and two different Apple Accounts. Merely compiling the code does not verify CloudKit behavior.
 

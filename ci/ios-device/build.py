@@ -17,6 +17,33 @@ import zipfile
 
 DEFAULT_BUNDLE_ID = "com.sorarararaararaarra19.hour"
 WIDGET_GROUP = "group.com.sorarararaararaarra19.hour"
+CLOUD_CONTAINER = "iCloud." + DEFAULT_BUNDLE_ID
+
+
+def validate_cloud_entitlements(entitlements, *, profile=False, widget=False):
+    """Require the exact app capability; never grant CloudKit to the widget."""
+    prefix = "com.apple.developer.icloud-"
+    if widget:
+        if any(key.startswith(prefix) for key in entitlements):
+            raise ValueError("Widget must retain App Group-only access without iCloud")
+        return
+    if entitlements.get(prefix + "container-identifiers") != [CLOUD_CONTAINER]:
+        raise ValueError("Main app must authorize exactly the Hour iCloud container")
+    services = entitlements.get(prefix + "services")
+    if services != ["CloudKit"] and not (profile and (services == "*" or services == ["*"])):
+        raise ValueError("Main app must authorize CloudKit (wildcard allowed only in Apple profile)")
+    environment = entitlements.get(prefix + "container-environment")
+    if (profile and "Production" not in ([environment] if isinstance(environment, str) else environment or [])) or (not profile and environment != "Production"):
+        raise ValueError("Distribution signing must authorize the Production iCloud environment")
+
+
+def verify_signed_cloud(app, env):
+    """Inspect the actual signatures after archive/export, without logging contents."""
+    for target, widget in [(app, False), (app / "PlugIns/HourWidgets.appex", True)]:
+        raw = command(["codesign", "-d", "--entitlements", ":-", str(target)], env, private=True)
+        validate_cloud_entitlements(plistlib.loads(raw.encode()), widget=widget)
+        decoded = command(["security", "cms", "-D", "-i", str(target / "embedded.mobileprovision")], env, private=True)
+        validate_cloud_entitlements(plistlib.loads(decoded.encode())["Entitlements"], profile=True, widget=widget)
 
 
 def validate_profile(profile, team_id, bundle_id, now=None, app_group=None):
@@ -154,6 +181,8 @@ def build(mode, export_consumer=None):
                     decoded = command(["security", "cms", "-D", "-i", str(profile_file)], env, private=True)
                     profile = plistlib.loads(decoded.encode())
                     profile_id = validate_profile(profile, team_id, app_id, app_group=WIDGET_GROUP)
+                    validate_cloud_entitlements(profile["Entitlements"], profile=True,
+                                                widget=app_id.endswith(".widgets"))
                     profiles[app_id] = profile_id
                     permitted_signers.append({hashlib.sha1(cert).hexdigest().upper() for cert in profile["DeveloperCertificates"]})
                     for relative in ["Library/MobileDevice/Provisioning Profiles",
@@ -211,9 +240,11 @@ def build(mode, export_consumer=None):
             if mode == "signed":
                 command(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)], env,
                         log=evidence / "signature-verification.log")
+                verify_signed_cloud(app, env)
                 options = {"method": "app-store-connect", "destination": "export", "signingStyle": "manual",
                            "teamID": team_id, "signingCertificate": identity,
-                           "provisioningProfiles": profiles, "manageAppVersionAndBuildNumber": False}
+                           "provisioningProfiles": profiles, "manageAppVersionAndBuildNumber": False,
+                           "iCloudContainerEnvironment": "Production"}
                 export_options = work / "ExportOptions.plist"
                 export_options.write_bytes(plistlib.dumps(options))
                 command(["xcodebuild", "-exportArchive", "-archivePath", str(archive),
@@ -227,7 +258,14 @@ def build(mode, export_consumer=None):
                                          "Payload/Hour.app/PlugIns/HourWidgets.appex/embedded.mobileprovision"}
                     if ipa.testzip() is not None or not required_profiles.issubset(ipa.namelist()):
                         raise ValueError("Exported IPA is invalid or missing an application or widget provisioning profile")
-                result.update(signatureVerified=True, ipaExported=True)
+                    exported = work / "verified-export"
+                    ipa.extractall(exported)
+                exported_app = exported / "Payload/Hour.app"
+                command(["codesign", "--verify", "--deep", "--strict", str(exported_app)], env, private=True)
+                verify_signed_cloud(exported_app, env)
+                result.update(signatureVerified=True, ipaExported=True,
+                              cloudEntitlementsVerified=True, cloudEnvironment="Production",
+                              cloudContainer=CLOUD_CONTAINER, widgetCloudAccess=False)
             (evidence / "archive-summary.json").write_text(json.dumps(result, indent=2) + "\n")
             print(json.dumps(result, indent=2), flush=True)
             if export_consumer is not None:
