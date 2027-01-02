@@ -21,6 +21,14 @@ final class HourUITests: XCTestCase {
         if pending.exists { XCTAssertFalse(toggle.isEnabled) }
         XCTAssertFalse(app.buttons["招待・共有相手を管理"].isEnabled)
         capture(app, "cloud-off-before-configuration")
+        // Return to the root screen before exercising process termination.
+        // This also verifies the settings sheet's normal exit path; keep the
+        // termination/relaunch assertions rather than hiding runner failures.
+        app.navigationBars["iCloudと共有"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["設定"].waitForExistence(timeout: 10))
+        app.buttons["閉じる"].tap()
+        XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
+        capture(app, "cloud-off-before-relaunch")
         app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
         XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
         app.buttons["tab-memory"].tap()

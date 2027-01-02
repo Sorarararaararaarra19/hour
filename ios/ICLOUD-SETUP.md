@@ -18,7 +18,9 @@ Apple Developer now has CloudKit enabled for the existing main App ID, with the 
 
 Only the main app uses `Config/HourCloud.entitlements`: Debug requests Development and Release requests Production. The Widget keeps `Hour/Hour.entitlements` and its existing group-only profile. CI checks both the archive and exported IPA signatures/profile capabilities, requires the exact container and CloudKit service, and rejects iCloud access on the Widget. A profile may authorize `*` services, but the actual app signature must request only CloudKit. Signed CI results are tracked separately from these configuration changes.
 
-Production schema deployment, real two-account sharing and personal-data upload have not been performed. The runtime gate remains false.
+The `HourArchive` schema was created in Development and deployed to Production through CloudKit Console. The deployment diff added only this record type and its creator role: `payload` (Asset), `revision` (String), and `name` (String), plus CloudKit metadata. Public `_world` read and `_icloud` create grants for this type were removed before deployment; the app uses private/shared databases only. The existing system `Users` schema was unchanged. No records or personal photos were uploaded and no environment was reset. A reference copy of the custom type is in `Config/HourSchema.ckdb`.
+
+Real two-account sharing remains unverified. Only one physical iPhone is currently available. The runtime gate remains false; successful schema/signature preparation does not demonstrate actual sync or server-side participant permissions.
 
 Do not flip the gate merely to get a test to pass. First finish the Apple setup below, validate signed entitlements, and run two-account tests with synthetic data.
 
@@ -43,7 +45,7 @@ Each owner shares their own collection. Mutual viewing needs each owner to issue
 2. Completed: iCloud/CloudKit enabled for main App ID `J3HD4ZTQN6`; the exact container is registered and associated. The existing App Group was preserved.
 3. Completed: main App Store profile regenerated with the existing certificate and replaced in `HOUR_APPSTORE_PROFILE_BASE64`. Its CMS signature, team/bundle, App Group, exact container, service authorization and expiration were inspected without publishing its contents. Widget signing remains unchanged.
 4. Configured: main Debug/Release select cloud entitlements with Development/Production respectively. CI must still successfully verify actual archive and IPA signatures against the updated profiles. Local device Debug requires the matching registered bundle ID and a development profile; the distribution profile is for Release export only.
-5. In CloudKit development, prepare `HourArchive` with `payload` (Asset), `revision` (String), `name` (String). Validate `CKShare` hierarchy permissions. Prepare/review the production schema before a TestFlight cloud test. Production schema deployment is a distinct step, not an App Store release.
+5. Schema preparation and Production deployment completed; `CKShare` hierarchy permissions still require real two-account tests. Production schema deployment is distinct from App Store publication or enabling sync in the app.
 6. Then enable `HourCloudReady` in a reviewed build and perform the acceptance matrix below using fake records/photos and two different Apple Accounts. Merely compiling the code does not verify CloudKit behavior.
 
 ## Acceptance matrix before enabling
