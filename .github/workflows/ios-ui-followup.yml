@@ -1,4 +1,4 @@
-# Targeted first-launch drawing and input diagnostics; all cases are in ios-check.yml.
+# Diagnose lazy settings rows and cloud opt-in; all cases remain in ios-check.yml.
 # Manual diagnostic subset. Every case is also in ios-check.yml; do not run
 # duplicate UI suites automatically for each batch of app changes.
 name: hour iOS focused follow-up tests
