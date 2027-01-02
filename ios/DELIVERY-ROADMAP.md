@@ -5,6 +5,7 @@
 - Wish → Calendar → memory is the primary journey. Do not add participant, destination-group or per-event notification fields.
 - Local storage is the default and must work without an account, iCloud, network or invitation.
 - First target: iPhone users. iCloud can be enabled explicitly; no independent server or paid service is being contracted.
+- Sharing permissions: a person may edit/delete only their own Wish, events and memories. Invited recipients may read shared content but may not modify/delete it.
 - Enabling iCloud sync, sharing with another person, and retaining a restorable backup are different operations. Do not label one as another.
 - Preserve v1 archives, photo files and IDs. Keep Web/dist, main and existing TestFlight users intact.
 - This document is a delivery plan, not a claim that the listed cloud/integration features already work.
@@ -32,7 +33,17 @@ All three tabs remain usable offline. Save to the local archive first. Network f
 
 Use CloudKit private records for the person's own sync/backup. Use a separate shared hierarchy/zone for material explicitly shared with invitees. Never place the whole HourLibrary archive in a shared zone: an event with shared=false must not be readable by another participant, and a personal photo backup must not become a group album.
 
-Shared event payloads include their details only when shared=true. Do not follow event.wishID or memory.eventSource references by automatically uploading otherwise-private records. Wish/memory sharing scope, participant editing rights and leaving/revocation UX need a concrete specification before their upload is enabled. The app still has one visible space; no space switcher is introduced.
+Shared event payloads include their details only when shared=true. Do not follow event.wishID or memory.eventSource references by automatically uploading otherwise-private records. Participant permissions are confirmed as read-only; Wish/memory sharing scope and leaving/revocation UX still need a concrete specification before upload is enabled. The app still has one visible space; no space switcher is introduced.
+
+### Ownership and read-only enforcement (confirmed)
+
+Each person owns the shared records they publish from their own private CloudKit database. Grant invited participants CKShare.ParticipantPermission.readOnly, and keep publicPermission=.none. Do not put both people's editable content under one owner and give the recipient readWrite: CloudKit grants that permission over the share, not an app-level author label.
+
+Store incoming shared records in a separate read-only cache. Identify a remote record by its database/zone owner, zone ID and record ID; a matching local UUID or editable display name never makes a received record locally owned. Existing EventStore save/delete functions operate on the personal HourLibrary only. Views for received records must not hand them to the personal editors or backup-restoration path. UI hides edit/delete, and a service write gate plus CloudKit read-only permission rejects modification even if an editor is reached accidentally. A personal cross-device copy under the same iCloud owner remains editable by that owner.
+
+Mutual viewing needs an owner-issued read-only share in each direction. Accepting A's share does not let B write their own records into A's zone. The connection flow must guide B through explicitly sharing B's own collection back to A, and must not silently grant write access to avoid that step. Both collections appear together in one app view without a space switcher. With multiple family members, invitations and revocation remain owner-controlled for each collection.
+
+Required two-account acceptance cases: A creates/edits/deletes owned content and B receives the changes; B cannot edit/delete A's content in the UI or through a CloudKit write; B can create/edit/delete B's own content and share it read-only back to A; a non-shared event is absent from the recipient payload and cache; disabling sync/offline mode does not make received content editable; leaving/revocation stops future access and does not delete the owner's library. Use synthetic records/photos, not private user content, for these checks.
 
 Use a separate local sync journal keyed by stable record UUID with last acknowledged server change tag, pending upload/deletion and retry state. Existing library-v1.json remains the local application data; a successful sync does not reseed or replace it with a sample library. Keep a recoverable copy for a conflict rather than applying last-writer-wins to a user's photo or note without explanation. Unsharing and deleting are distinct journal operations.
 
@@ -64,7 +75,9 @@ Continue through the existing draft PR and internal TestFlight flow. No main mer
 
 - [CloudKit sharing](https://developer.apple.com/documentation/cloudkit/sharing-cloudkit-data-with-other-icloud-users)
 - [CloudKit shared records and zone access](https://developer.apple.com/documentation/cloudkit/shared-records)
+- [CloudKit participant read-only permissions](https://developer.apple.com/documentation/cloudkit/ckshare/participantpermission)
 - [Local notification scheduling](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app)
 - [EventKit access and the system editor](https://developer.apple.com/documentation/eventkit/accessing-calendar-using-eventkit-and-eventkitui)
 - [Google Calendar API scopes](https://developers.google.com/workspace/calendar/api/auth)
 - [Apple review preparation](https://developer.apple.com/app-store/review/)
+
