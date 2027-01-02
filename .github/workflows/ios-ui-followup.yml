@@ -114,7 +114,7 @@ jobs:
           grep -F "$bundle_id" artifacts/simulator-processes.log
           xcrun simctl io "$SIMULATOR_UDID" screenshot artifacts/hour-launch.png
 
-      - name: Verify first launch, settings persistence and grouped milestones
+      - name: Diagnose cloud/settings navigation and relaunch failures
         id: tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 25
@@ -132,8 +132,9 @@ jobs:
             -default-test-execution-time-allowance 120 \
             -maximum-test-execution-time-allowance 300 \
               -only-testing:HourUITests/HourUITests/testSettingsPreviewsAndChoicesPersist \
-              -only-testing:HourUITests/HourUITests/testBirthdayAndAnniversaryGroupsSaveAndReopen \
-              -only-testing:HourUITests/HourUITests/testFreshInstallStartsEmptyAndKeepsFirstEvent \
+              -only-testing:HourUITests/HourUITests/testCloudRemainsOffAndConnectionPreparationDoesNotChangeRecords \
+              -only-testing:HourUITests/HourUITests/testTabsSampleDiaryAndPlannedSettings \
+              -only-testing:HourUITests/HourUITests/testRefinedHeadersAndNavigation \
             CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/xcode-test.log
 
       - name: Extract actual test results and write summary
