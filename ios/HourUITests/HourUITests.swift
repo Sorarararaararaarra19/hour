@@ -35,6 +35,7 @@ final class HourUITests: XCTestCase {
         app.terminate()
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil
         app.launch()
+        XCTAssertTrue(event.waitForExistence(timeout: 10))
         event.tap()
         XCTAssertTrue(memory.waitForExistence(timeout: 10))
         for _ in 0..<4 { if memory.isHittable { break }; app.swipeUp() }

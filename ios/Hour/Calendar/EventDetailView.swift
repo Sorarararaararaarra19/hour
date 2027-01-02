@@ -134,10 +134,11 @@ struct EventDetailView: View {
             }
             .sheet(isPresented: $showingMemory) {
                 NavigationStack {
-                    if let linkedMemory { MemoryDetailView(id: linkedMemory.id) }
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button("閉じる") { showingMemory = false } }
-                        }
+                    Group {
+                        if let linkedMemory { MemoryDetailView(id: linkedMemory.id) }
+                    }.toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("閉じる") { showingMemory = false } }
+                    }
                 }.hourAppearance()
             }
         }.hourAppearance()
