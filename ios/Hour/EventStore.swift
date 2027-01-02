@@ -106,6 +106,39 @@ final class EventStore: ObservableObject {
                 library.wishes.count - before.wishes.count)
     }
 
+    var cloudState: HourCloudState {
+        let defaults = HourPreferences.defaults
+        return HourCloudState(library: library,
+            tags: EventTag.decode(defaults.string(forKey: "hour.tags") ?? ""),
+            milestones: Milestone.decode(defaults.string(forKey: "hour.milestones") ?? ""),
+            displayName: defaults.string(forKey: "hour.memberName") ?? "自分")
+    }
+
+    func cloudDisk() throws -> CloudLocalStorage {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        return CloudLocalStorage(directory: storage.directory.appendingPathComponent("cloud-v1", isDirectory: true))
+    }
+
+    func cloudSnapshot() async throws -> HourCloudSnapshot {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        let state = cloudState
+        return try await Task.detached(priority: .utility) {
+            let backup = try storage.backup(of: state.library)
+            return try HourCloudSnapshot(state: state, photos: backup.photos).validated()
+        }.value
+    }
+
+    func applyCloud(_ snapshot: HourCloudSnapshot, expected: HourCloudState) throws {
+        guard loadError == nil, let storage else { throw HourError.unreadableStorage }
+        guard cloudState == expected else { throw HourCloudError.conflict }
+        _ = try snapshot.validated()
+        if library != snapshot.state.library { library = try storage.applyingCloudSnapshot(snapshot) }
+        let defaults = HourPreferences.defaults
+        defaults.set(EventTag.encode(snapshot.state.tags), forKey: "hour.tags")
+        defaults.set(Milestone.encode(snapshot.state.milestones), forKey: "hour.milestones")
+        defaults.set(snapshot.state.displayName, forKey: "hour.memberName")
+    }
+
     private func migrateLegacyWishTags() throws {
         guard let storage else { return }
         let defaults = HourPreferences.defaults

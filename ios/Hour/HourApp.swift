@@ -1,10 +1,14 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import CloudKit
 
 @main
 struct HourApp: App {
+    @UIApplicationDelegateAdaptor(HourCloudAppDelegate.self) private var cloudAppDelegate
     @StateObject private var store = EventStore()
+    @StateObject private var cloud = HourCloudService()
+    @StateObject private var cloudInvitations = HourCloudInvitations.shared
     @StateObject private var notifications = HourNotificationService()
     @AppStorage("hour.notificationsEnabled", store: HourPreferences.defaults) private var notificationsEnabled = false
     @AppStorage("hour.notificationMinutes", store: HourPreferences.defaults) private var notificationMinutes = 10
@@ -14,6 +18,8 @@ struct HourApp: App {
     @AppStorage("hour.appearance", store: HourPreferences.defaults) private var appearance = ""
     @AppStorage("hour.font", store: HourPreferences.defaults) private var font = "標準"
     @AppStorage("hour.milestones", store: HourPreferences.defaults) private var milestones = ""
+    @AppStorage("hour.tags", store: HourPreferences.defaults) private var tags = ""
+    @AppStorage("hour.memberName", store: HourPreferences.defaults) private var memberName = "自分"
     @AppStorage("hour.firstWeekday", store: HourPreferences.defaults) private var firstWeekday = 2
     @Environment(\.scenePhase) private var scenePhase
 
@@ -31,6 +37,7 @@ struct HourApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(store)
+                .environmentObject(cloud)
                 .environmentObject(notifications)
                 .environment(\.hourPalette, palette)
                 .tint(palette.green)
@@ -40,15 +47,27 @@ struct HourApp: App {
                 .font(typography.font(.body))
                 .environment(\.locale, Locale(identifier: "ja_JP"))
                 .environment(\.calendar, MonthCalendar.gregorian(firstWeekday: firstWeekday))
-                .onChange(of: store.library, initial: true) { _, _ in updateWidgets(); updateNotifications() }
+                .onChange(of: store.library, initial: true) { _, _ in updateWidgets(); updateNotifications(); cloud.schedule(store: store) }
                 .onChange(of: notificationsEnabled) { _, _ in updateNotifications() }
                 .onChange(of: notificationMinutes) { _, _ in updateNotifications() }
                 .onChange(of: themeIndex) { _, _ in updateWidgets() }
                 .onChange(of: themeHex) { _, _ in updateWidgets() }
                 .onChange(of: appearance) { _, _ in updateWidgets() }
                 .onChange(of: dark) { _, _ in updateWidgets() }
-                .onChange(of: milestones) { _, _ in updateWidgets() }
-                .onChange(of: scenePhase) { _, phase in if phase == .active { updateWidgets(); updateNotifications() } }
+                .onChange(of: milestones) { _, _ in updateWidgets(); cloud.schedule(store: store) }
+                .onChange(of: tags) { _, _ in cloud.schedule(store: store) }
+                .onChange(of: memberName) { _, _ in cloud.schedule(store: store) }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { updateWidgets(); updateNotifications(); cloud.schedule(store: store) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in cloud.accountChanged() }
+                .onReceive(cloudInvitations.$pending) { metadata in cloud.invitation = metadata }
+                .alert("hourの共有招待", isPresented: Binding(get: { cloud.invitation != nil }, set: { if !$0 { cloud.invitation = nil } })) {
+                    Button("受け取る") { Task { await cloud.acceptInvitation(store: store) } }
+                    Button("キャンセル", role: .cancel) { cloud.invitation = nil }
+                } message: {
+                    Text("相手の記録を閲覧専用で受け取ります。自分の予定・写真は、この操作では相手へ送信しません。")
+                }
         }
     }
 

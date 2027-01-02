@@ -8,6 +8,77 @@ import SwiftUI
 #endif
 
 final class HourCoreTests: XCTestCase {
+    private func cloud(_ library: HourLibrary = HourLibrary()) -> HourCloudState {
+        HourCloudState(library: library, tags: EventTag.defaults, milestones: [], displayName: "自分")
+    }
+
+    func testCloudThreeWayMergeKeepsSeparateEditsAndPropagatesDeletion() throws {
+        let first = HourEvent(title: "架空の元予定", start: date(2027, 1, 6, 10), end: date(2027, 1, 6, 11))
+        let removed = HourEvent(title: "削除する架空の予定", start: date(2027, 1, 7, 10), end: date(2027, 1, 7, 11))
+        let base = cloud(HourLibrary(events: [first, removed]))
+        var local = base; local.library.events.removeLast()
+        let added = WishEntry(title: "架空の新しいWish")
+        local.library.wishes.append(added)
+        var remote = base; remote.library.events[0].title = "別端末で変更"
+        let merged = try HourCloudState.merging(base: base, local: local, remote: remote)
+        XCTAssertEqual(merged.library.events.map(\.title), ["別端末で変更"])
+        XCTAssertEqual(merged.library.wishes, [added])
+        XCTAssertFalse(merged.library.events.contains { $0.id == removed.id })
+    }
+
+    func testCloudConcurrentEditOrEditVersusDeleteStopsWithoutChoosingAWinner() {
+        let memory = MemoryEntry(date: date(2027, 1, 6), note: "元の記録")
+        let base = cloud(HourLibrary(memories: [memory]))
+        var local = base; local.library.memories[0].note = "この端末の変更"
+        var remote = base; remote.library.memories[0].note = "別端末の変更"
+        XCTAssertThrowsError(try HourCloudState.merging(base: base, local: local, remote: remote))
+        remote.library.memories = []
+        XCTAssertThrowsError(try HourCloudState.merging(base: base, local: local, remote: remote))
+        XCTAssertEqual(local.library.memories[0].note, "この端末の変更")
+    }
+
+    func testCloudInitialMergeRetainsExistingLocalDataAndRemoteTagEdits() throws {
+        let event = HourEvent(title: "以前からある架空の予定", start: date(2027, 1, 6), end: date(2027, 1, 7))
+        let local = cloud(HourLibrary(events: [event]))
+        var remote = cloud(); remote.tags[0].name = "変更したタグ"
+        let merged = try HourCloudState.merging(base: nil, local: local, remote: remote)
+        XCTAssertEqual(merged.library.events, [event])
+        XCTAssertEqual(merged.tags[0].name, "変更したタグ")
+    }
+
+    func testCloudProjectionRemovesPrivateEventsSnapshotsAndUnusedTags() throws {
+        let event = HourEvent(title: "架空の非共有予定", start: date(2027, 1, 6), end: date(2027, 1, 7), tag: 0, shared: false)
+        var published = event; published.id = UUID(); published.title = "架空の共有予定"; published.shared = true; published.tag = 2
+        let entry = MemoryEntry(date: event.start, note: "共有する架空の日記", eventSource: MemoryEventSource(event: event))
+        let state = cloud(HourLibrary(events: [event, published], memories: [entry]))
+        let shared = state.sharedProjection
+        XCTAssertEqual(shared.library.events, [published])
+        XCTAssertNil(shared.library.memories.first?.eventSource)
+        XCTAssertEqual(shared.library.memories.first?.note, entry.note)
+        XCTAssertEqual(shared.tags.map(\.id), [2])
+        XCTAssertEqual(state.library.events.count, 2)
+        XCTAssertEqual(state.library.memories[0].eventSource?.title, event.title)
+    }
+
+    func testCloudPhotoMergeRejectsSameNameWithDifferentBytes() {
+        let entry = MemoryEntry(date: date(2027, 1, 6), note: "架空の写真")
+        var library = HourLibrary(memories: [entry])
+        let name = entry.id.uuidString + ".jpg"; library.memories[0].photoFilename = name
+        let state = cloud(library)
+        let local = HourCloudSnapshot(state: state, photos: [name: Data([1])])
+        let remote = HourCloudSnapshot(state: state, photos: [name: Data([2])])
+        XCTAssertThrowsError(try HourCloudSnapshot.combining(state: state, local: local, remote: remote))
+    }
+
+    func testCloudOriginSeparatesOwnersAndRefusesReceivedContentWrites() throws {
+        let first = HourCloudOrigin(owner: "a/b", zone: "c")
+        let second = HourCloudOrigin(owner: "a", zone: "b/c")
+        XCTAssertNotEqual(first.id, second.id)
+        XCTAssertFalse(first.id.contains("/"))
+        XCTAssertThrowsError(try first.requirePersonalOwner("someone-else"))
+        XCTAssertNoThrow(try first.requirePersonalOwner("a/b"))
+    }
+
     func testNotificationPlanUsesGlobalTimingAndExcludesPastOrDisabledEvents() {
         let now = date(2027, 1, 6, 10)
         let event = HourEvent(title: "架空のランチ", start: date(2027, 1, 6, 11), end: date(2027, 1, 6, 13))

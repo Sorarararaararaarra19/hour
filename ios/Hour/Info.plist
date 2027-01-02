@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>HourCloudReady</key>
+    <false/>
+    <key>CKSharingSupported</key>
+    <true/>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>「現在地から探す」を使うときに、近くのお店や場所を検索します。現在地は保存しません。</string>
     <key>CFBundleURLTypes</key>

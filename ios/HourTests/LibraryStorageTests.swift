@@ -6,6 +6,59 @@ import XCTest
 #endif
 
 final class LibraryStorageTests: XCTestCase {
+    func testCloudSnapshotRoundTripAndReceivedCacheDoNotChangePersonalArchive() throws {
+        let personal = storage()
+        let mine = try personal.seed(SampleData.library(), photo: photo)
+        let before = try Data(contentsOf: personal.archiveURL)
+        let entry = MemoryEntry(date: Date(), note: "相手の架空の記録", photoFilename: nil)
+        let state = HourCloudState(library: HourLibrary(memories: [entry]), tags: [], milestones: [], displayName: "相手")
+        let snapshot = HourCloudSnapshot(state: state, photos: [:])
+        let file = personal.directory.appendingPathComponent("cloud-test.plist")
+        try snapshot.encoded().write(to: file)
+        let decoded = try HourCloudSnapshot.read(file)
+        let cloud = CloudLocalStorage(directory: personal.directory.appendingPathComponent("cloud-test"))
+        let cache = cloud.cache(for: HourCloudOrigin(owner: "other-owner", zone: "zone"))
+        _ = try cache.applyingCloudSnapshot(decoded)
+        XCTAssertEqual(try cache.load()?.memories, [entry])
+        XCTAssertEqual(try personal.load(), mine)
+        XCTAssertEqual(try Data(contentsOf: personal.archiveURL), before)
+    }
+
+    func testCloudApplyRetainsRecoveryArchiveAndExistingPhotoBytes() throws {
+        let disk = storage()
+        let mine = try disk.seed(SampleData.library(), photo: photo)
+        let before = try Data(contentsOf: disk.archiveURL)
+        let oldPhoto = try XCTUnwrap(disk.photoURL(for: mine.memories[0]))
+        let state = HourCloudState(library: HourLibrary(), tags: [], milestones: [], displayName: "自分")
+        XCTAssertEqual(try disk.applyingCloudSnapshot(HourCloudSnapshot(state: state, photos: [:])), HourLibrary())
+        XCTAssertEqual(try Data(contentsOf: disk.directory.appendingPathComponent("before-cloud.json")), before)
+        XCTAssertEqual(try Data(contentsOf: oldPhoto), photo)
+        XCTAssertEqual(try disk.load(), HourLibrary())
+    }
+
+    func testCloudApplyFailureRollsBackNewPhotosWithoutRemovingOldOnes() throws {
+        let disk = storage()
+        let mine = try disk.seed(SampleData.library(), photo: photo)
+        let oldPhoto = try XCTUnwrap(disk.photoURL(for: mine.memories[0]))
+        let entry = MemoryEntry(date: Date(), note: "新しい記録")
+        var state = HourCloudState(library: HourLibrary(memories: [entry]), tags: [], milestones: [], displayName: "自分")
+        let name = entry.id.uuidString + ".jpg"; state.library.memories[0].photoFilename = name
+        try FileManager.default.removeItem(at: disk.archiveURL)
+        try FileManager.default.createDirectory(at: disk.archiveURL, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try disk.applyingCloudSnapshot(HourCloudSnapshot(state: state, photos: [name: photo])))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.photosURL.appendingPathComponent(name).path))
+        XCTAssertEqual(try Data(contentsOf: oldPhoto), photo)
+    }
+
+    func testCloudAnchorCannotBeReusedByAnotherAccount() throws {
+        let root = storage().directory
+        let disk = CloudLocalStorage(directory: root)
+        try disk.saveAnchor(HourCloudAnchor(owner: "first"))
+        let bytes = try Data(contentsOf: disk.anchorURL)
+        XCTAssertThrowsError(try disk.loadAnchor(owner: "second"))
+        XCTAssertEqual(try Data(contentsOf: disk.anchorURL), bytes)
+    }
+
     func testLinkedMemoryPreservesSnapshotPhotoAndRelationsAcrossBackupAndEventDeletion() throws {
         let disk = storage()
         let start = Date(timeIntervalSince1970: 1_800_000_000)

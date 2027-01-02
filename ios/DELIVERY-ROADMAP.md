@@ -80,4 +80,3 @@ Continue through the existing draft PR and internal TestFlight flow. No main mer
 - [EventKit access and the system editor](https://developer.apple.com/documentation/eventkit/accessing-calendar-using-eventkit-and-eventkitui)
 - [Google Calendar API scopes](https://developers.google.com/workspace/calendar/api/auth)
 - [Apple review preparation](https://developer.apple.com/app-store/review/)
-

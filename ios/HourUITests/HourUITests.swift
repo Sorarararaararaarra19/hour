@@ -3,6 +3,25 @@ import UIKit
 import Vision
 
 final class HourUITests: XCTestCase {
+    func testCloudRemainsOffAndConnectionPreparationDoesNotChangeRecords() {
+        let app = launch()
+        app.buttons["openSettings"].tap()
+        let row = app.buttons["cloudSettings"]
+        for _ in 0..<8 { if row.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10)); row.tap()
+        let toggle = app.switches["personalCloudSync"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertEqual(toggle.value as? String, "0")
+        let pending = app.descendants(matching: .any)["cloudConfigurationPending"].firstMatch
+        if pending.exists { XCTAssertFalse(toggle.isEnabled) }
+        XCTAssertFalse(app.buttons["招待・共有相手を管理"].isEnabled)
+        capture(app, "cloud-off-before-configuration")
+        app.terminate(); app.launchEnvironment["HOUR_RESET_SAMPLE"] = nil; app.launch()
+        XCTAssertTrue(app.buttons["addEvent"].waitForExistence(timeout: 10))
+        app.buttons["tab-memory"].tap()
+        XCTAssertFalse(app.otherElements["memoryEmptyState"].exists)
+    }
+
     func testEventBecomesMemoryAndKeepsRelationAfterRelaunch() {
         executionTimeAllowance = 240
         let app = launch()

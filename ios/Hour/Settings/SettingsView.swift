@@ -4,6 +4,7 @@ import UIKit
 import UserNotifications
 
 struct SettingsView: View {
+    @EnvironmentObject private var cloud: HourCloudService
     var presented = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.hourPalette) private var theme
@@ -37,6 +38,7 @@ struct SettingsView: View {
                     row("通知", icon: "bell", value: "", identifier: "notificationSettings") { NotificationSettingsView() }
                 }
                 Section("データと連携") {
+                    row("iCloudと共有", icon: "icloud", value: cloud.enabled ? "接続中" : "オフ", identifier: "cloudSettings") { CloudSettingsView() }
                     row("バックアップと復元", icon: "arrow.up.doc", value: "", identifier: "backupSettings") { BackupSettingsView() }
                     row("連携サービス", icon: "link", value: "対応予定", identifier: "integrationSettings") { IntegrationSettingsView() }
                 }
