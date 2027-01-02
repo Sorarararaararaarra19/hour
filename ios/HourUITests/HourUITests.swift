@@ -557,7 +557,9 @@ final class HourUITests: XCTestCase {
         for _ in 0..<12 {
             let introduction = app.staticTexts["Speed up your typing by sliding your finger across the letters to compose a word."]
             if introduction.exists { app.buttons["Continue"].tap() }
-            if ["saveMemory", "saveEvent"].contains(element.identifier), element.isHittable { return }
+            // Lazy Form rows may not exist in AX until scrolled onscreen.
+            // Reading their identifier first throws instead of allowing the scroll.
+            if element.exists, ["saveMemory", "saveEvent"].contains(element.identifier), element.isHittable { return }
             let bottom = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : scroll.frame.maxY
             if element.exists, element.isHittable, element.frame.minY >= scroll.frame.minY,
                element.frame.maxY < bottom - 4 { return }
@@ -569,7 +571,7 @@ final class HourUITests: XCTestCase {
             if element.exists && element.frame.minY < scroll.frame.minY { top.press(forDuration: 0.05, thenDragTo: low) }
             else { low.press(forDuration: 0.05, thenDragTo: top) }
         }
-        XCTFail("Could not reveal control: \(element.identifier). \(app.debugDescription)")
+        XCTFail("Could not reveal control after scrolling. \(app.debugDescription)")
     }
     private func revealInTimeline(_ element: XCUIElement, in app: XCUIApplication) {
         let scroll = app.scrollViews["dayTimeline"]
