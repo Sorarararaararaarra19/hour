@@ -442,13 +442,26 @@ final class HourUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "calendarEvent-"))
             .containing(.staticText, identifier: title).firstMatch
     }
-    private func revealMemoryRecord(_ record: XCUIElement, in app: XCUIApplication) {
+    private func revealMemoryRecord(_ record: XCUIElement, in app: XCUIApplication) -> XCUICoordinate {
         XCTAssertTrue(record.waitForExistence(timeout: 10))
         let scroll = app.scrollViews.firstMatch
         let add = app.buttons["addMemory"]
         for _ in 0..<8 {
             let bottom = min(scroll.frame.maxY, add.frame.minY - 8)
-            if record.isHittable, record.frame.minY >= scroll.frame.minY, record.frame.maxY <= bottom { return }
+            // An accessibility-size paragraph can be taller than the viewport.
+            // Tap its visible intersection instead of oscillating until the
+            // whole paragraph fits, or tapping a centre hidden below Add.
+            let viewport = CGRect(x: scroll.frame.minX + 4, y: scroll.frame.minY + 4,
+                                  width: max(0, scroll.frame.width - 8),
+                                  height: max(0, bottom - scroll.frame.minY - 8))
+            let visible = record.frame.intersection(viewport)
+            if record.isHittable, !visible.isNull, !visible.isEmpty,
+               visible.width >= min(44, record.frame.width),
+               visible.height >= min(44, record.frame.height) {
+                return app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+                    .withOffset(CGVector(dx: visible.midX - app.frame.minX,
+                                         dy: visible.midY - app.frame.minY))
+            }
             let origin = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0))
             let height = max(0, bottom - scroll.frame.minY)
             let top = origin.withOffset(CGVector(dx: 0, dy: height * 0.18))
@@ -456,7 +469,9 @@ final class HourUITests: XCTestCase {
             if record.frame.minY < scroll.frame.minY { top.press(forDuration: 0.05, thenDragTo: low) }
             else { low.press(forDuration: 0.05, thenDragTo: top) }
         }
-        XCTFail("Could not reveal the diary record above the Add button")
+        capture(app, "memory-record-reveal-failed")
+        XCTFail("Could not reveal a tappable diary region. Record: \(record.frame), viewport: \(scroll.frame), Add: \(add.frame)")
+        return record.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
     private func revealEvent(_ event: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(event.waitForExistence(timeout: 10))
@@ -502,8 +517,8 @@ final class HourUITests: XCTestCase {
     private func openMemory(_ note: String, in app: XCUIApplication) {
         let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", note)).firstMatch
         XCTAssertTrue(record.waitForExistence(timeout: 10))
-        revealMemoryRecord(record, in: app)
-        record.tap()
+        let visibleRecord = revealMemoryRecord(record, in: app)
+        visibleRecord.tap()
         XCTAssertTrue(app.staticTexts["memoryNote"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["memoryNote"].label, note)
     }
