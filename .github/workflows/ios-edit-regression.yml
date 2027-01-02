@@ -16,14 +16,15 @@ concurrency:
 jobs:
   editing:
     runs-on: xcode-27
-    # Setup (8), fixture preparation/import (4+4), tests (24) and evidence
-    # collection must fit without losing all logs to the job-level timeout.
-    timeout-minutes: 45
+    # Keep non-picker tests independent of Photos fixture import. Budget for
+    # both result bundles and uploading evidence even when one phase fails.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Select installed Xcode 27 and compatible iPhone
+        id: environment
         timeout-minutes: 8
         run: |
           set -euo pipefail
@@ -87,35 +88,52 @@ jobs:
           sw_vers | tee artifacts/macos.log
           git rev-parse HEAD | tee artifacts/commit.txt
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
-      - name: Prepare artificial photo picker fixtures
-        timeout-minutes: 4
-        run: |
-          set -euo pipefail
-          swift ios/Scripts/prepare-photo-fixtures.swift "$RUNNER_TEMP/hour-edit-fixtures" \
-            2>&1 | tee artifacts/photo-fixture-preparation.log
-      - name: Import artificial photo picker fixtures
-        timeout-minutes: 4
-        run: |
-          set -euo pipefail
-          xcrun simctl addmedia "$SIMULATOR_UDID" "$RUNNER_TEMP/hour-edit-fixtures/garden.jpg" "$RUNNER_TEMP/hour-edit-fixtures/icon.jpg" \
-            2>&1 | tee artifacts/photo-fixture-import.log
-      - name: Test text editing, photo picker selection and cancellation
-        timeout-minutes: 24
+      - name: Test existing memory text and photo removal without Photos import
+        if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
+        timeout-minutes: 18
         run: |
           set -euo pipefail
           xcodebuild -project ios/Hour.xcodeproj -scheme Hour -configuration Debug \
             -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -destination-timeout 120 \
             -derivedDataPath "$RUNNER_TEMP/hour-edit-derived" \
-            -resultBundlePath artifacts/edit-tests.xcresult \
+            -resultBundlePath artifacts/text-memory-tests.xcresult \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 360 \
             -only-testing:HourTests/MemoryInputTests \
             -only-testing:HourUITests/HourUITests/testExistingPhotoMemoryEditAtAccessibilitySize \
             -only-testing:HourUITests/HourUITests/testMemoCreationAndEdit \
             -only-testing:HourUITests/HourUITests/testPhotoRemovalKeepsMemoAfterRelaunch \
+            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/text-memory-tests.log
+      - name: Prepare artificial photo picker fixtures
+        id: fixtures
+        if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          swift ios/Scripts/prepare-photo-fixtures.swift "$RUNNER_TEMP/hour-edit-fixtures" \
+            2>&1 | tee artifacts/photo-fixture-preparation.log
+      - name: Import artificial photo picker fixtures
+        id: photos
+        if: ${{ !cancelled() && steps.fixtures.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          xcrun simctl addmedia "$SIMULATOR_UDID" "$RUNNER_TEMP/hour-edit-fixtures/garden.jpg" "$RUNNER_TEMP/hour-edit-fixtures/icon.jpg" \
+            2>&1 | tee artifacts/photo-fixture-import.log
+      - name: Test photo picker selection and cancellation
+        if: ${{ !cancelled() && steps.photos.outcome == 'success' }}
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/Hour.xcodeproj -scheme Hour -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -destination-timeout 120 \
+            -derivedDataPath "$RUNNER_TEMP/hour-edit-derived" \
+            -resultBundlePath artifacts/picker-tests.xcresult \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 360 \
             -only-testing:HourUITests/HourUITests/testPhotoAndMemoCreationReplacementAndRelaunch \
             -only-testing:HourUITests/HourUITests/testPhotoPickerCancelPreservesTypedMemory \
-            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/edit-tests.log
+            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/picker-tests.log
       - name: Extract actual result and synthetic simulator crash reports
         if: ${{ always() }}
         timeout-minutes: 3
@@ -124,16 +142,19 @@ jobs:
           python3 <<'PY'
           import pathlib, shutil, subprocess
           evidence = pathlib.Path('artifacts')
-          result = evidence / 'edit-tests.xcresult'
-          if result.is_dir():
-              with (evidence / 'summary.json').open('w') as output, (evidence / 'summary-error.log').open('w') as error:
+          for phase in ('text-memory-tests', 'picker-tests'):
+              result = evidence / (phase + '.xcresult')
+              if not result.is_dir():
+                  print(phase + ': no result bundle; not counted as passing')
+                  continue
+              with (evidence / (phase + '-summary.json')).open('w') as output, (evidence / (phase + '-summary-error.log')).open('w') as error:
                   try:
                       status = subprocess.run(['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', str(result)],
                                               stdout=output, stderr=error, timeout=60)
-                      print('xcresult summary exit:', status.returncode)
+                      print(phase + ' summary exit:', status.returncode)
                   except subprocess.TimeoutExpired:
                       error.write('xcresult summary exceeded 60 seconds; raw logs and result bundle retained.\n')
-                      print('xcresult summary timed out; this is not a passing test result')
+                      print(phase + ': summary timed out; not counted as passing')
           destination = pathlib.Path('artifacts/crashes')
           destination.mkdir(exist_ok=True)
           for folder in [pathlib.Path.home() / 'Library/Logs/DiagnosticReports']:
@@ -144,7 +165,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v6
         if: ${{ always() }}
-        timeout-minutes: 2
+        timeout-minutes: 5
         with:
           name: hour-ios27-edit-evidence
           path: artifacts/
