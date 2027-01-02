@@ -171,6 +171,7 @@ final class HourUITests: XCTestCase {
             }
         }
         app.buttons["openSettings"].tap()
+        XCTAssertTrue(app.buttons["fontSetting"].waitForExistence(timeout: 10), "Opening settings must present its rows before navigating")
         app.buttons["fontSetting"].tap()
         let preview = app.descendants(matching: .any)["fontLivePreview"].firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10))
@@ -425,6 +426,13 @@ final class HourUITests: XCTestCase {
         app.launchEnvironment["HOUR_UI_TESTING"] = "1"
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = "1"
         app.launch()
+        // Process launch can finish before SwiftUI has drawn its first screen.
+        // Wait for a usable calendar control rather than tapping during that
+        // transition; a missed settings tap must still fail its destination check.
+        let ready = app.buttons["addEvent"]
+        XCTAssertTrue(ready.waitForExistence(timeout: 15), "The initial calendar must appear")
+        expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: ready)
+        waitForExpectations(timeout: 10)
         return app
     }
 
