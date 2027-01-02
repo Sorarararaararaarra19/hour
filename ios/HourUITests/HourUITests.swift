@@ -411,6 +411,17 @@ final class HourUITests: XCTestCase {
 
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
+        // Make the previous test's process transition explicit rather than
+        // leaving launch() to terminate a foreground app inside Xcode.
+        if app.state == .runningForeground || app.state == .runningBackground || app.state == .runningBackgroundSuspended {
+            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            attachment.name = "before-test-process-stop"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            XCUIDevice.shared.press(.home)
+            app.terminate()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "Previous test process did not terminate")
+        }
         app.launchEnvironment["HOUR_UI_TESTING"] = "1"
         app.launchEnvironment["HOUR_RESET_SAMPLE"] = "1"
         app.launch()

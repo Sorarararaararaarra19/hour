@@ -5,6 +5,7 @@ on:
     branches: [codex/hour-ios-local-memory]
     paths:
       - 'ios/**'
+      - 'ci/ios-tests/**'
       - '.github/workflows/ios-check.yml'
   workflow_dispatch:
 
@@ -18,9 +19,14 @@ concurrency:
 
 jobs:
   ios:
+    name: iOS shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     # Standard runner: no paid large/xlarge runner, no signing or deployment.
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 55
     defaults:
       run:
         shell: bash
@@ -29,6 +35,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - name: Verify complete UI coverage and select this shard
+        id: selection
+        run: |
+          python3 -m unittest discover -s ci/ios-tests -p 'test_*.py' -v
+          python3 ci/ios-tests/shards.py --index ${{ matrix.shard }} --count 2
 
       - name: Record environment and boot one installed iPhone
         id: environment
@@ -87,7 +99,7 @@ jobs:
 
       - name: Run Foundation unit tests
         id: core
-        if: ${{ !cancelled() && steps.environment.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.shard == 0 && steps.environment.outcome == 'success' }}
         timeout-minutes: 8
         run: |
           set -euo pipefail
@@ -137,11 +149,14 @@ jobs:
 
       - name: Run iOS unit and UI tests on the same iPhone
         id: tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.photos.outcome == 'success' }}
-        # The settings scenarios add launches, persistence checks and live previews.
-        timeout-minutes: 40
+        if: ${{ !cancelled() && steps.selection.outcome == 'success' && steps.build.outcome == 'success' && steps.photos.outcome == 'success' }}
+        # Each case is assigned once. Fresh runners bound session duration and
+        # retain a completed result per shard rather than one 40-minute bundle.
+        timeout-minutes: 30
         run: |
           set -euo pipefail
+          selectors=()
+          while IFS= read -r selector; do selectors+=("$selector"); done < artifacts/test-selectors.txt
           xcodebuild -project ios/Hour.xcodeproj -scheme Hour \
             -configuration Debug \
             -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
@@ -153,6 +168,7 @@ jobs:
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 120 \
             -maximum-test-execution-time-allowance 300 \
+            "${selectors[@]}" \
             CODE_SIGNING_ALLOWED=NO test 2>&1 | tee artifacts/xcode-test.log
 
       - name: Extract actual test results and write summary
@@ -204,7 +220,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v6
         with:
-          name: hour-ios-evidence
+          name: hour-ios-evidence-${{ matrix.shard }}
           path: artifacts/
           retention-days: 3
           if-no-files-found: warn
