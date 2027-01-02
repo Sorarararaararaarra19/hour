@@ -812,6 +812,12 @@ final class HourUITests: XCTestCase {
     }
 
     func testPhotoRemovalKeepsMemoAfterRelaunch() {
+        // Photo removal, accessibility-size editing and repeated relaunches
+        // take longer than XCTest's default 120s on a hosted Intel simulator.
+        // Preserve every assertion and use the same budget as other long
+        // memory persistence scenarios; do not let a test timeout poison the
+        // following test's process/automation session.
+        executionTimeAllowance = 240
         let app = launch()
         app.buttons["tab-memory"].tap()
         let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "架空のサンプル日記")).firstMatch
