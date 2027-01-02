@@ -1,0 +1,14 @@
+DEFINE SCHEMA
+
+RECORD TYPE HourArchive (
+    "___createTime" TIMESTAMP,
+    "___createdBy" REFERENCE,
+    "___etag" STRING,
+    "___modTime" TIMESTAMP,
+    "___modifiedBy" REFERENCE,
+    "___recordID" REFERENCE,
+    name STRING,
+    payload ASSET,
+    revision STRING,
+    GRANT WRITE TO "_creator"
+);

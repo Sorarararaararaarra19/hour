@@ -1,0 +1,228 @@
+import SwiftUI
+
+struct MemoryListView: View {
+    var widgetRequest: WidgetRequest? = nil
+
+    @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
+    @EnvironmentObject private var store: EventStore
+    @AppStorage("hour.memoryLayout", store: HourPreferences.defaults) private var layout = "diary"
+    @AppStorage("hour.memberName", store: HourPreferences.defaults) private var memberName = "自分"
+    @State private var showingEditor = false
+    @State private var dateFilter: Date?
+    @State private var pickerDate = Date()
+    @State private var showingDatePicker = false
+    @State private var navigationPath: [UUID] = []
+    @State private var enlargedPhoto: MemoryEntry?
+    private var calendar: Calendar { MonthCalendar.gregorian() }
+    private var visible: [MemoryEntry] {
+        store.memories.filter { entry in
+            guard let dateFilter else { return true }
+            return calendar.startOfDay(for: entry.date) <= calendar.startOfDay(for: dateFilter)
+        }
+    }
+    private var days: [Date] { Array(Set(visible.map { calendar.startOfDay(for: $0.date) })).sorted(by: >) }
+
+    var body: some View {
+        NavigationStack(path: $navigationPath) {
+            VStack(spacing: 0) {
+                HStack {
+                    Button { pickerDate = dateFilter ?? Date(); showingDatePicker = true } label: {
+                        HStack(spacing: 8) {
+                            Text(HourDateText.month(dateFilter ?? Date(), calendar: calendar))
+                                .font(typography.font(.title2).weight(.semibold))
+                            Image(systemName: "chevron.down").font(.caption)
+                        }.frame(minHeight: 44)
+                    }.buttonStyle(.plain).accessibilityIdentifier("memoryDateFilter")
+                    Spacer(minLength: 0)
+                    GroupHeader().frame(width: 44)
+                }.padding(.horizontal, 20).padding(.vertical, 6)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 24) {
+                        if let dateFilter {
+                            Text(HourDateText.date(dateFilter, includeYear: true, calendar: calendar) + " 以前")
+                                .font(typography.font(.caption)).foregroundStyle(theme.muted)
+                            Button("最新へ戻る") { self.dateFilter = nil }
+                        }
+                        if let error = store.loadError { Text(error).foregroundStyle(theme.rust) }
+                        if visible.isEmpty, store.loadError == nil {
+                            if store.memories.isEmpty {
+                                HourEmptyState(title: "記録はまだありません。", detail: "右下の＋から写真やメモを残せます。", identifier: "memoryEmptyState")
+                            } else {
+                                Text("この日付以前の記録はありません。")
+                                    .font(typography.font(.subheadline)).foregroundStyle(theme.muted)
+                            }
+                        }
+                        ForEach(Array(days.enumerated()), id: \.element) { index, day in
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(HourDateText.date(day, includeYear: true, calendar: calendar)).font(typography.font(.headline))
+                                ForEach(visible.filter { calendar.isDate($0.date, inSameDayAs: day) }) { entry in
+                                    memoryCard(entry)
+                                }
+                            }
+                        }
+                    }.padding(16).frame(maxWidth: 700).frame(maxWidth: .infinity)
+                }
+                HourAddButton(title: "記録を追加", identifier: "addMemory", enabled: store.loadError == nil) { showingEditor = true }
+            }
+            .foregroundStyle(theme.ink).background(theme.paper)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: UUID.self) { id in MemoryDetailView(id: id) }
+            .onChange(of: widgetRequest, initial: true) { _, request in
+                guard let request, case .memory(let id) = request.route else { return }
+                showingEditor = false
+                showingDatePicker = false
+                enlargedPhoto = nil
+                dateFilter = nil
+                if let id, store.memories.contains(where: { $0.id == id }) { navigationPath = [id] }
+                else { navigationPath = [] }
+            }
+            .sheet(isPresented: $showingEditor) { MemoryEditorView(initialDate: dateFilter ?? Date()) }
+            .sheet(isPresented: $showingDatePicker) {
+                MemoryDatePicker(selection: $pickerDate, records: store.memories) { date in
+                    dateFilter = date
+                }
+            }
+            .fullScreenCover(item: $enlargedPhoto) { entry in
+                MemoryPhotoZoom(url: store.photoURL(for: entry))
+            }
+        }
+    }
+
+    @ViewBuilder private func memoryCard(_ entry: MemoryEntry) -> some View {
+        if layout == "compact" {
+            HStack(alignment: .top, spacing: 12) {
+                if entry.photoFilename != nil { photo(entry).frame(width: 72, height: 72).clipped() }
+                caption(entry, compact: true)
+            }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.white, in: RoundedRectangle(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).stroke(theme.line) }
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                if entry.photoFilename != nil { photo(entry) }
+                caption(entry, compact: false)
+            }
+            .padding(.bottom, 16)
+            .overlay(alignment: .bottom) { HourRule() }
+        }
+    }
+
+    private func photo(_ entry: MemoryEntry) -> some View {
+        Color.clear.aspectRatio(1, contentMode: .fit)
+            .overlay { LocalPhoto(url: store.photoURL(for: entry), contentMode: .fill) }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+            .gesture(LongPressGesture(minimumDuration: 0.5).exclusively(before: TapGesture())
+                .onEnded { result in
+                    switch result {
+                    case .first: enlargedPhoto = entry
+                    case .second: navigationPath.append(entry.id)
+                    }
+                })
+            .accessibilityIdentifier("memoryListPhoto")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("長押しで拡大")
+            .accessibilityAction { navigationPath.append(entry.id) }
+            .accessibilityAction(named: Text("写真を拡大")) { enlargedPhoto = entry }
+    }
+    private func caption(_ entry: MemoryEntry, compact: Bool) -> some View {
+        NavigationLink(value: entry.id) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let source = entry.eventSource {
+                    Text(source.title).font(typography.font(.headline)).lineLimit(2)
+                }
+                Text(entry.note.isEmpty ? "写真の記録" : entry.note)
+                    .font(typography.font(.body)).lineLimit(compact ? 2 : nil).fixedSize(horizontal: false, vertical: true)
+
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
+private struct MemoryDatePicker: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.hourPalette) private var theme
+    @Environment(\.hourTypography) private var typography
+    @Binding var selection: Date
+    let onApply: (Date) -> Void
+    @State private var month: Date
+    @AppStorage("hour.firstWeekday", store: HourPreferences.defaults) private var firstWeekday = 2
+    private var calendar: Calendar { MonthCalendar.gregorian(firstWeekday: firstWeekday) }
+    private let recordedDays: Set<Date>
+
+    init(selection: Binding<Date>, records: [MemoryEntry], onApply: @escaping (Date) -> Void) {
+        _selection = selection
+        let calendar = MonthCalendar.gregorian()
+        _month = State(initialValue: MonthCalendar.firstDay(of: selection.wrappedValue, calendar: calendar))
+        recordedDays = Set(records.map { calendar.startOfDay(for: $0.date) })
+        self.onApply = onApply
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    HStack {
+                        Button { moveMonth(-1) } label: {
+                            Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44)
+                        }.accessibilityLabel("前の月")
+                        Spacer()
+                        Text(HourDateText.month(month, calendar: calendar)).font(typography.font(.headline))
+                        Spacer()
+                        Button { moveMonth(1) } label: {
+                            Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44)
+                        }.disabled(calendar.isDate(month, equalTo: Date(), toGranularity: .month))
+                            .accessibilityLabel("次の月")
+                    }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 4) {
+                        ForEach(MonthCalendar.weekdayLabels(calendar: calendar), id: \.self) {
+                            Text($0).font(typography.font(.caption)).lineLimit(1).minimumScaleFactor(0.5)
+                        }
+                        ForEach(MonthCalendar.days(in: month, calendar: calendar), id: \.self) { dateCell($0) }
+                    }
+                    Label("記録がある日", systemImage: "circle.fill")
+                        .font(typography.font(.caption)).foregroundStyle(theme.green)
+                }.padding(12)
+            }
+            .background(theme.paper).foregroundStyle(theme.ink)
+            .navigationTitle("日付を選ぶ").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("表示") { onApply(selection); dismiss() }.accessibilityIdentifier("applyMemoryDate")
+                }
+            }
+        }
+    }
+
+    private func dateCell(_ date: Date) -> some View {
+        let recorded = recordedDays.contains(date)
+        let selected = calendar.isDate(date, inSameDayAs: selection)
+        let future = date > Date()
+        let dimmed = future || !calendar.isDate(date, equalTo: month, toGranularity: .month)
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        return Button { selection = date } label: {
+            VStack(spacing: 3) {
+                Text(verbatim: String(calendar.component(.day, from: date)))
+                    .font(typography.font(.body)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                Circle().fill(recorded ? theme.green : .clear).frame(width: 5, height: 5)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(dimmed ? theme.muted : theme.ink)
+            .background(selected ? theme.wash : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(future)
+        .accessibilityLabel(HourDateText.date(date, includeYear: true, calendar: calendar))
+        .accessibilityValue(recorded ? "記録あり" : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("memoryDate-\(components.year!)-\(components.month!)-\(components.day!)")
+    }
+
+    private func moveMonth(_ offset: Int) {
+        if let next = calendar.date(byAdding: .month, value: offset, to: month) { month = next }
+    }
+}

@@ -1,0 +1,7 @@
+# Apple signing material is kept outside this repository.
+*.p12
+*.p8
+*.mobileprovision
+*.key.pem
+*.dpapi
+artifacts/
